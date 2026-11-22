@@ -160,7 +160,7 @@ static func _shade(female: bool) -> Dictionary:
 		var blush := (0.2 if female else 0.12) * _g(ax - 0.046, 0.018) * _g(y + 0.025, 0.016)
 		if blush > a * 0.45:
 			return Color(warm, blush)
-		return Color(0, 0, 0, minf(a, 0.6) * 0.45))
+		return Color(0, 0, 0, minf(a, 0.6) * 0.7))
 
 
 static func _eyes(female: bool, iris: Color, age: int) -> Dictionary:
@@ -172,11 +172,11 @@ static func _eyes(female: bool, iris: Color, age: int) -> Dictionary:
 		var dx := x - side * HeadShape.EYE_X
 		# The inner corner, toward the nose, sits a little lower.
 		var dy := y - cy + 0.0012 * (dx * side) / 0.0125
-		var a := 0.0125
+		var a := 0.0138
 		var k := 1.0 - (dx / a) * (dx / a)
 		if k <= 0.0:
 			return Color(0, 0, 0, 0)
-		var top := 0.0052 * pow(k, 0.75)
+		var top := 0.006 * pow(k, 0.75)
 		var bottom := -0.0036 * pow(k, 0.9)
 		var crease := 0.0052 * pow(k, 0.6) + (0.0035 if age < 2 else 0.0025)
 		if dy > top + 0.0011:
@@ -190,10 +190,10 @@ static func _eyes(female: bool, iris: Color, age: int) -> Dictionary:
 		if dy < bottom:
 			return Color(lid, 0.25 * _g(dy - bottom, 0.0009))
 		var r := Vector2(dx, dy + 0.0008).length()
-		if r < 0.0022:
+		if r < 0.0024:
 			return Color("100c0a")
-		if r < 0.0052:
-			return iris.darkened(0.15 + 0.35 * smoothstep(0.0035, 0.0052, r))
+		if r < 0.0058:
+			return iris.darkened(0.15 + 0.35 * smoothstep(0.0039, 0.0058, r))
 		var corner := smoothstep(0.6, 1.0, absf(dx) / a)
 		return white.darkened(0.12 * corner + 0.15 * smoothstep(top - 0.0025, top, dy)))
 
@@ -215,20 +215,21 @@ static func _brows(female: bool) -> Dictionary:
 
 
 static func _lips(female: bool, skin: Color, lipstick: bool) -> Dictionary:
-	var natural := skin.lerp(Color("c4706a"), 0.38)
+	# Far enough from the skin to read as lips at a distance, on any tone.
+	var natural := skin.lerp(Color("b05a58"), 0.55)
 	var upper := LIPSTICK if lipstick else natural.darkened(0.08)
 	var lower := LIPSTICK.lightened(0.1) if lipstick else natural
-	var half := 0.021 if female else 0.022
+	var half := 0.023 if female else 0.024
 	var full := 1.25 if female else 1.0
 	var m := HeadShape.MOUTH_Y
-	return _paint(female, Rect2(-0.03, m - 0.014, 0.06, 0.024), func(x: float, y: float) -> Color:
+	return _paint(female, Rect2(-0.03, m - 0.016, 0.06, 0.028), func(x: float, y: float) -> Color:
 		var k := 1.0 - (x / half) * (x / half)
 		if k <= 0.0:
 			return Color(0, 0, 0, 0)
 		var dy := y - HeadShape.mouth_y(x)
 		# Cupid's bow: the upper lip dips at the middle and peaks either side.
-		var top := (0.0042 * full) * pow(k, 0.6) * (1.0 - 0.25 * _g(x, 0.003)) + 0.0006 * _g(absf(x) - 0.006, 0.003)
-		var bottom := -(0.0056 * full) * pow(k, 0.5)
+		var top := (0.0062 * full) * pow(k, 0.6) * (1.0 - 0.25 * _g(x, 0.003)) + 0.0006 * _g(absf(x) - 0.006, 0.003)
+		var bottom := -(0.008 * full) * pow(k, 0.5)
 		if absf(dy) < 0.0005 * pow(k, 0.3):
 			return Color("5a2c26", 0.75)
 		if dy > 0.0 and dy < top:
