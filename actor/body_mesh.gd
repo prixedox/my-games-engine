@@ -46,6 +46,10 @@ const STRIDE_STRETCH_MIN := 0.8
 const STRIDE_STRETCH_MAX := 1.3
 ## How fast the shown speed follows the real one, per second; hides start and stop pops.
 const SPEED_EASE := 8.0
+## Radians the upper arms swing out from the captured gait, walking and running (see
+## _clear_of_body).
+const ARM_SPREAD_WALK := 0.1
+const ARM_SPREAD_RUN := 0.2
 ## How fast the gait pose follows the speed: about a third of a second from walk to run.
 const GAIT_EASE := 3.5
 ## Leaning into turns and speed changes: radians per m/s^2 of the body's own acceleration, the most
@@ -726,9 +730,25 @@ func _add_gait(w: float) -> void:
 	if w <= 0.0 or _gait_a == null:
 		return
 	var cycle := _phase / TAU
+	# A running arm bends and pumps higher, so it needs more room than a walking one.
+	var spread := lerpf(ARM_SPREAD_WALK, ARM_SPREAD_RUN, smoothstep(GAIT_WALK_SPEED, GAIT_RUN_SPEED, _gait_speed))
 	for bone in B.size():
 		var q := _gait_a.sample(bone, cycle).slerp(_gait_b.sample(bone, cycle), _gait_t)
-		_rot[bone] += (_hinge_euler(q) if HINGES.has(bone) else q.get_euler()) * w
+		var e := _hinge_euler(q) if HINGES.has(bone) else q.get_euler()
+		_rot[bone] += _clear_of_body(bone, e, spread) * w
+
+
+## The capture's runner swung his forearms across his chest, which a slim body hid; a real one
+## in a jacket takes the hands through the torso. Upper arms hang a little wider and forearms
+## may not angle in toward the midline, so the arms pump beside the body.
+static func _clear_of_body(bone: int, e: Vector3, spread: float) -> Vector3:
+	# Z turns a left bone outward when negative, a right one when positive.
+	var out := -1.0 if bone == B.L_UPPER_ARM or bone == B.L_FOREARM else 1.0
+	if bone == B.L_UPPER_ARM or bone == B.R_UPPER_ARM:
+		return e + Vector3(0, 0, spread * out)
+	if bone == B.L_FOREARM or bone == B.R_FOREARM:
+		return Vector3(e.x, e.y, out * maxf(e.z * out, 0.0))
+	return e
 
 
 ## Elbows and knees are hinges, and their bends pass 90 degrees in a run, where YXZ angles
