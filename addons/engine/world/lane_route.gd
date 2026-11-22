@@ -1,0 +1,91 @@
+class_name LaneRoute
+extends RefCounted
+## Shortest-distance route over a LaneGraph (Dijkstra, a lane costs its length).
+
+## Added to a route's length when it heads away from its goal.
+const HOPELESS := 10000.0
+
+
+## Lanes from `from_lane` to the road piece passing closest to `to` (either
+## direction on it), both ends included.
+static func find(graph: LaneGraph, from_lane: int, to: Vector2) -> PackedInt32Array:
+	var piece: int = graph.lanes[graph.nearest_lane(to)].piece
+	var goal := -1
+	var dist := {from_lane: 0.0}
+	var came_from := {from_lane: -1}
+	var open: Array[int] = [from_lane]
+	while not open.is_empty():
+		var best := 0
+		for k in open.size():
+			if dist[open[k]] < dist[open[best]]:
+				best = k
+		var lane: int = open.pop_at(best)
+		if graph.lanes[lane].piece == piece:
+			goal = lane
+			break
+		for n in graph.next[lane]:
+			var cost: float = dist[lane] + _length(graph, n)
+			if not dist.has(n) or cost < dist[n]:
+				dist[n] = cost
+				came_from[n] = lane
+				if not n in open:
+					open.append(n)
+	if goal < 0:
+		push_error("LaneRoute.find: no route from lane %d to road piece %d near %s; the lane graph is not strongly connected" % [from_lane, piece, to])
+		return PackedInt32Array([from_lane])
+	var route := PackedInt32Array()
+	var at := goal
+	while at != -1:
+		route.insert(0, at)
+		at = came_from[at]
+	return route
+
+
+## Of the lanes passing within `radius` of `near`, the one with the shortest route to `to`.
+static func best_start(graph: LaneGraph, near: Vector2, to: Vector2, radius := 8.0) -> int:
+	var best := graph.nearest_lane(near)
+	var best_len := INF
+	for i in graph.lanes.size():
+		var close := false
+		for q: Vector2 in graph.lanes[i].points:
+			if q.distance_to(near) <= radius:
+				close = true
+				break
+		if close:
+			var length := length_to(graph, find(graph, i, to), near, to)
+			if length < best_len:
+				best = i
+				best_len = length
+	return best
+
+
+## Metres to drive along `route`; with `start`, the first lane only counts from there to its end.
+## How far `route` drives from `start` to the point of its last lane nearest `to`. A
+## one-lane route that would have to pass `to` going the other way first counts as
+## hopeless, so a car never sets off away from its goal on the goal's own road.
+static func length_to(graph: LaneGraph, route: PackedInt32Array, start: Vector2, to: Vector2) -> float:
+	var pts: PackedVector2Array = graph.lanes[route[route.size() - 1]].points
+	var a := pts[0]
+	var b := pts[pts.size() - 1]
+	var span := maxf(a.distance_squared_to(b), 0.0001)
+	var t := clampf((to - a).dot(b - a) / span, 0.0, 1.0)
+	var total := route_length(graph, route, start) - (1.0 - t) * sqrt(span)
+	if route.size() == 1 and t < clampf((start - a).dot(b - a) / span, 0.0, 1.0):
+		total += HOPELESS
+	return total
+
+
+static func route_length(graph: LaneGraph, route: PackedInt32Array, start := Vector2.INF) -> float:
+	var total := 0.0
+	for k in route.size():
+		var pts: PackedVector2Array = graph.lanes[route[k]].points
+		if k == 0 and start != Vector2.INF:
+			total += start.distance_to(pts[pts.size() - 1])
+		else:
+			total += _length(graph, route[k])
+	return total
+
+
+static func _length(graph: LaneGraph, lane: int) -> float:
+	var pts: PackedVector2Array = graph.lanes[lane].points
+	return pts[0].distance_to(pts[pts.size() - 1])

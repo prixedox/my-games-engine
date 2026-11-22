@@ -1,0 +1,151 @@
+class_name FollowCamera
+extends Node3D
+## Third-person orbit camera: yaw pivot -> pitch pivot -> spring arm -> camera.
+## The spring arm shortens against world geometry so walls never hide the player.
+
+const TARGET_HEIGHT := 1.6
+const ARM_LENGTH := 4.5
+const ARM_MARGIN := 0.25
+const PITCH_MIN_DEG := -60.0
+const PITCH_MAX_DEG := 35.0
+const MOUSE_RADIANS_PER_PIXEL := 0.0025
+const FOLLOW_RATE := 12.0
+const FOV_DEG := 70.0
+## Auto-align: after this long without mouse input, ease back behind a moving target.
+const ALIGN_IDLE_S := 1.5
+const ALIGN_MIN_SPEED := 3.0
+const ALIGN_RATE := 2.5
+
+## Speed widens the view, as in the genre: full extra FOV at FAST_SPEED and above.
+const SLOW_SPEED := 8.0
+const FAST_SPEED := 30.0
+const SPEED_FOV_DEG := 12.0
+const FOV_RATE := 3.0
+## Shake: trauma decays per second; the offset grows with its square so small knocks stay small.
+const SHAKE_DECAY := 2.5
+const SHAKE_METRES := 0.18
+
+## Over-the-shoulder framing while aiming.
+const AIM_HEIGHT := 1.55
+const AIM_ARM := 2.2
+const AIM_SHOULDER := 0.6
+
+## Swing behind the target when it moves and the mouse is idle (used for driving).
+var auto_align := false
+var target_height := TARGET_HEIGHT
+
+var sensitivity := 1.0
+var yaw := 0.0:
+	set(v):
+		yaw = wrapf(v, -PI, PI)
+		if yaw_pivot:
+			yaw_pivot.rotation.y = yaw
+var pitch := deg_to_rad(-15.0):
+	set(v):
+		pitch = clampf(v, deg_to_rad(PITCH_MIN_DEG), deg_to_rad(PITCH_MAX_DEG))
+		if _pitch_pivot:
+			_pitch_pivot.rotation.x = pitch
+
+var yaw_pivot: Node3D
+var camera: Camera3D
+var _pitch_pivot: Node3D
+var _arm: SpringArm3D
+var _target: Node3D
+var _idle_s := 0.0
+var _last_target_pos := Vector3.ZERO
+var _trauma := 0.0
+var _shake_time := 0.0
+
+
+func _init() -> void:
+	name = "FollowCamera"
+	top_level = true
+	yaw_pivot = Node3D.new()
+	yaw_pivot.name = "Yaw"
+	add_child(yaw_pivot)
+	_pitch_pivot = Node3D.new()
+	_pitch_pivot.name = "Pitch"
+	yaw_pivot.add_child(_pitch_pivot)
+	_arm = SpringArm3D.new()
+	_arm.name = "Arm"
+	_arm.spring_length = ARM_LENGTH
+	_arm.collision_mask = Layers.WORLD
+	_arm.margin = ARM_MARGIN
+	var sphere := SphereShape3D.new()
+	sphere.radius = ARM_MARGIN
+	_arm.shape = sphere
+	_pitch_pivot.add_child(_arm)
+	camera = Camera3D.new()
+	camera.name = "Camera"
+	camera.fov = FOV_DEG
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	_arm.add_child(camera)
+	yaw = yaw
+	pitch = pitch
+
+
+func follow(target: Node3D) -> void:
+	_target = target
+	global_position = target.global_position + Vector3.UP * target_height
+	_last_target_pos = target.global_position
+
+
+func set_aim(on: bool) -> void:
+	if on:
+		set_profile(AIM_HEIGHT, AIM_ARM)
+		_arm.position.x = AIM_SHOULDER
+	else:
+		set_profile(TARGET_HEIGHT, ARM_LENGTH)
+		_arm.position.x = 0.0
+
+
+## Camera framing: on foot (TARGET_HEIGHT, ARM_LENGTH) or behind a car.
+func set_profile(height: float, arm_length: float) -> void:
+	target_height = height
+	_arm.spring_length = arm_length
+
+
+## Knocks the view: 0.2 for a pistol shot, 1.0 for a crash. Adds up to a cap of 1.
+func shake(amount: float) -> void:
+	_trauma = minf(_trauma + amount, 1.0)
+
+
+## The field of view for a target moving at `speed` m/s.
+static func fov_for_speed(speed: float) -> float:
+	return FOV_DEG + SPEED_FOV_DEG * clampf((speed - SLOW_SPEED) / (FAST_SPEED - SLOW_SPEED), 0.0, 1.0)
+
+
+## Mouse motion in pixels: right turns right, down looks down.
+func look(relative: Vector2) -> void:
+	_idle_s = 0.0
+	yaw -= relative.x * MOUSE_RADIANS_PER_PIXEL * sensitivity
+	pitch -= relative.y * MOUSE_RADIANS_PER_PIXEL * sensitivity
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		look(event.relative)
+
+
+func _physics_process(delta: float) -> void:
+	if _target == null:
+		return
+	var goal := _target.global_position + Vector3.UP * target_height
+	global_position = global_position.lerp(goal, 1.0 - exp(-FOLLOW_RATE * delta))
+	var speed := (_target.global_position - _last_target_pos).length() / delta
+	_last_target_pos = _target.global_position
+	camera.fov = lerpf(camera.fov, fov_for_speed(speed), 1.0 - exp(-FOV_RATE * delta))
+	_shake(delta)
+	_idle_s += delta
+	if auto_align and _idle_s >= ALIGN_IDLE_S and speed > ALIGN_MIN_SPEED:
+		var behind := _target.global_rotation.y
+		yaw += clampf(angle_difference(yaw, behind), -ALIGN_RATE * delta, ALIGN_RATE * delta)
+
+
+func _shake(delta: float) -> void:
+	_trauma = maxf(_trauma - SHAKE_DECAY * delta, 0.0)
+	_shake_time += delta
+	var k := _trauma * _trauma * SHAKE_METRES
+	# Two detuned sines per axis wobble irregularly without a noise texture.
+	camera.h_offset = k * (sin(_shake_time * 37.0) + 0.5 * sin(_shake_time * 61.0))
+	camera.v_offset = k * (sin(_shake_time * 43.0 + 1.3) + 0.5 * sin(_shake_time * 71.0))

@@ -1,0 +1,30 @@
+; Development project for the shared engine: runs its tests and benches.
+; Games pull in only addons/engine (see README.md).
+
+config_version=5
+
+[application]
+
+config/name="Engine"
+config/features=PackedStringArray("4.7")
+
+[autoload]
+
+InputSetup="*res://addons/engine/core/input_setup.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="bodies"
+3d_physics/layer_3="vehicles"
+3d_physics/layer_4="hitboxes"
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/physics_interpolation=true

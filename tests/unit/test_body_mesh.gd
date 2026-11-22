@@ -1,0 +1,377 @@
+extends GutTest
+
+const DT := 1.0 / 60.0
+
+
+func _body(seed := 0) -> BodyMesh:
+	var body := BodyMesh.build(seed)
+	add_child_autofree(body)
+	return body
+
+
+func _bone_at(body: BodyMesh, bone: int) -> Vector3:
+	return body.skeleton.get_bone_global_pose(bone).origin
+
+
+## Height of the lower of the two soles, in the body's own space.
+func _lowest_sole(body: BodyMesh) -> float:
+	var lowest := INF
+	for foot: int in [BodyParts.Bone.L_FOOT, BodyParts.Bone.R_FOOT]:
+		var pose := body.skeleton.get_bone_global_pose(foot)
+		for p: Vector3 in [Vector3(0, -BodyParts.ANKLE_HEIGHT, 0.06), Vector3(0, -BodyParts.ANKLE_HEIGHT, -0.2)]:
+			lowest = minf(lowest, (pose * p).y)
+	return lowest
+
+
+func _run(body: BodyMesh, seconds: float) -> void:
+	for i in ceili(seconds / DT):
+		body._process(DT)
+
+
+func _knee_bend(body: BodyMesh) -> float:
+	return absf(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.L_SHIN).get_euler().x)
+
+
+func test_every_outfit_and_hair_builds() -> void:
+	var outfits := {}
+	var hairs := {}
+	for seed in 41:
+		var body := BodyMesh.build(seed)
+		outfits[body.get_meta("outfit")] = true
+		hairs[body.get_meta("hair")] = true
+		assert_not_null(body.find_child("Body", true, false), "seed %d has a body mesh" % seed)
+		assert_eq(body.skeleton.find_bone("Head"), BodyParts.Bone.HEAD, "seed %d has a head bone" % seed)
+		body.free()
+	for o: StringName in BodyMesh.OUTFITS:
+		assert_true(outfits.has(o), "outfit %s appears" % o)
+	for h: StringName in BodyMesh.HAIRS:
+		assert_true(hairs.has(h), "hair %s appears" % h)
+
+
+func test_same_seed_same_look() -> void:
+	for seed in 10:
+		assert_eq(BodyMesh.outfit_for(seed), BodyMesh.outfit_for(seed))
+		assert_eq(BodyMesh.hair_for(seed), BodyMesh.hair_for(seed))
+
+
+func test_coat_has_skirt() -> void:
+	var seed := 0
+	while BodyMesh.outfit_for(seed) != &"coat":
+		seed += 1
+	var body := BodyMesh.build(seed)
+	assert_not_null(body.find_child("CoatSkirt", true, false))
+	body.free()
+
+
+func test_bald_has_no_hair_on_top() -> void:
+	var seed := 0
+	while BodyMesh.hair_for(seed) != &"bald":
+		seed += 1
+	var body := BodyMesh.build(seed)
+	var hair: MeshInstance3D = body.find_child("Hair", true, false)
+	var crown := BodyParts.HEAD_CENTRE.y + BodyParts.HEAD_RADII.y
+	assert_lt(hair.mesh.get_aabb().end.y, crown - 0.04, "only a fringe round the back and sides")
+	body.free()
+
+
+func test_body_mesh_is_skinned_to_the_skeleton() -> void:
+	var body := _body()
+	var mesh: MeshInstance3D = body.find_child("Body", true, false)
+	assert_eq(mesh.get_node(mesh.skeleton), body.skeleton)
+	assert_eq(mesh.skin.get_bind_count(), BodyParts.BONE_NAMES.size())
+
+
+func test_a_sole_stays_on_the_ground_walking_and_running() -> void:
+	for speed: float in [0.0, FootMotor.WALK_SPEED, FootMotor.RUN_SPEED]:
+		var body := _body()
+		body.set_speed(speed)
+		for i in 120:
+			body._process(DT)
+			assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "speed %.1f frame %d" % [speed, i])
+
+
+func test_knees_bend_in_the_swing_and_more_when_running() -> void:
+	var peaks := []
+	for speed: float in [FootMotor.WALK_SPEED, FootMotor.RUN_SPEED]:
+		var body := _body()
+		body.set_speed(speed)
+		var peak := 0.0
+		for i in 120:
+			body._process(DT)
+			peak = maxf(peak, _knee_bend(body))
+		peaks.append(peak)
+	assert_gt(peaks[0], 0.8, "walking knee bends past 45 degrees")
+	assert_gt(peaks[1], peaks[0] + 0.4, "running bends the knee further")
+
+
+func test_feet_take_turns() -> void:
+	var body := _body()
+	body.set_speed(FootMotor.WALK_SPEED)
+	var left_ahead := false
+	var right_ahead := false
+	for i in 90:
+		body._process(DT)
+		var dz := _bone_at(body, BodyParts.Bone.L_FOOT).z - _bone_at(body, BodyParts.Bone.R_FOOT).z
+		left_ahead = left_ahead or dz < -0.3
+		right_ahead = right_ahead or dz > 0.3
+	assert_true(left_ahead and right_ahead, "each foot steps out in front, more than 30 cm")
+
+
+func test_standing_still_still_breathes() -> void:
+	var body := _body()
+	body.set_speed(0.0)
+	body._process(DT)
+	var first := body.skeleton.get_bone_pose_rotation(BodyParts.Bone.CHEST)
+	var moved := false
+	for i in 120:
+		body._process(DT)
+		moved = moved or not body.skeleton.get_bone_pose_rotation(BodyParts.Bone.CHEST).is_equal_approx(first)
+	assert_true(moved)
+
+
+func test_aiming_holds_the_right_hand_out_in_front() -> void:
+	var body := _body()
+	body.held = &"pistol"
+	body.aim_pose = true
+	_run(body, 0.3)
+	var shoulder := _bone_at(body, BodyParts.Bone.R_UPPER_ARM)
+	var hand := _bone_at(body, BodyParts.Bone.R_HAND)
+	assert_lt(hand.z, shoulder.z - 0.45, "hand reaches forward")
+	assert_almost_eq(hand.y, shoulder.y, 0.1, "at shoulder height")
+
+
+func test_right_hand_follows_the_hand_bone() -> void:
+	var body := _body()
+	body.aim_pose = true
+	body._process(DT)
+	await wait_process_frames(1)
+	var bone := body.skeleton.global_transform * body.skeleton.get_bone_global_pose(BodyParts.Bone.R_HAND)
+	assert_almost_eq(body.right_hand().global_position, bone.origin, Vector3.ONE * 0.01)
+
+
+func test_fallen_body_lies_flat_and_stops_moving() -> void:
+	var body := _body()
+	body.fall()
+	_run(body, BodyMesh.FALL_S + DT)
+	var pose := body.skeleton.get_bone_pose_rotation(BodyParts.Bone.CHEST)
+	for i in 30:
+		body._process(DT)
+	assert_true(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.CHEST).is_equal_approx(pose), "no breathing on the ground")
+	assert_lt(body.to_global(Vector3.UP).y - body.global_position.y, 0.5, "lying down")
+	body.rise()
+	assert_almost_eq(body.rotation.x, 0.0, 0.001)
+
+
+## Bone position in world space, so a body tipped over by `fall` reads true heights.
+func _world(body: BodyMesh, bone: int) -> Vector3:
+	return body.skeleton.global_transform * body.skeleton.get_bone_global_pose(bone).origin
+
+
+func test_punches_alternate_jab_and_cross() -> void:
+	var body := _body()
+	_run(body, 0.5)
+	body.strike(&"fists")
+	_run(body, 0.12)
+	var chest := _bone_at(body, BodyParts.Bone.CHEST)
+	assert_lt(_bone_at(body, BodyParts.Bone.L_HAND).z, chest.z - 0.4, "the jab throws the left fist out")
+	assert_gt(_bone_at(body, BodyParts.Bone.R_HAND).z, chest.z - 0.3, "the right stays home")
+	_run(body, 0.4)
+	assert_false(body.is_striking(), "the jab is over by the fists' cooldown")
+	body.strike(&"fists")
+	_run(body, 0.14)
+	chest = _bone_at(body, BodyParts.Bone.CHEST)
+	assert_lt(_bone_at(body, BodyParts.Bone.R_HAND).z, chest.z - 0.4, "then the cross throws the right")
+
+
+func test_bat_swing_winds_up_right_and_follows_through_left() -> void:
+	var body := _body()
+	_run(body, 0.5)
+	body.strike(&"bat")
+	_run(body, 0.09)
+	assert_gt(_bone_at(body, BodyParts.Bone.R_HAND).x, 0.1, "wound up over the right shoulder")
+	assert_gt(_bone_at(body, BodyParts.Bone.R_HAND).y, 1.4, "bat raised")
+	_run(body, 0.25)
+	assert_lt(_bone_at(body, BodyParts.Bone.R_HAND).x, -0.05, "followed through to the left")
+	_run(body, 0.5)
+	assert_false(body.is_striking())
+
+
+func test_aim_follows_the_pitch() -> void:
+	var heights := []
+	for pitch: float in [-0.4, 0.0, 0.5]:
+		var body := _body()
+		body.held = &"pistol"
+		body.aim_pose = true
+		body.aim_pitch = pitch
+		_run(body, 0.3)
+		heights.append(_bone_at(body, BodyParts.Bone.R_HAND).y - _bone_at(body, BodyParts.Bone.R_UPPER_ARM).y)
+	assert_lt(heights[0], heights[1] - 0.15, "aiming down lowers the gun")
+	assert_gt(heights[2], heights[1] + 0.15, "aiming up raises it")
+
+
+func test_recoil_kicks_the_gun_up_and_settles() -> void:
+	var body := _body()
+	body.held = &"pistol"
+	body.aim_pose = true
+	_run(body, 0.5)
+	var rest := _bone_at(body, BodyParts.Bone.R_HAND)
+	var rest_tip := body.skeleton.get_bone_global_pose(BodyParts.Bone.R_HAND) * Vector3(0, -0.15, 0)
+	body.shot()
+	_run(body, 0.04)
+	var tip := body.skeleton.get_bone_global_pose(BodyParts.Bone.R_HAND) * Vector3(0, -0.15, 0)
+	assert_gt(tip.y, rest_tip.y + 0.04, "the barrel flips up")
+	_run(body, BodyMesh.RECOIL_S)
+	assert_almost_eq(_bone_at(body, BodyParts.Bone.R_HAND), rest, Vector3.ONE * 0.01, "back on target")
+
+
+func test_a_shot_without_aiming_raises_the_gun_arm_for_a_moment() -> void:
+	var body := _body()
+	body.held = &"pistol"
+	_run(body, 0.3)
+	body.shot()
+	_run(body, 0.3)
+	assert_lt(_bone_at(body, BodyParts.Bone.R_HAND).z, _bone_at(body, BodyParts.Bone.R_UPPER_ARM).z - 0.4, "arm up")
+	_run(body, BodyMesh.SHOT_RAISE_S + 0.3)
+	assert_gt(_bone_at(body, BodyParts.Bone.R_HAND).y, 0.0)
+	assert_lt(_bone_at(body, BodyParts.Bone.R_HAND).y, 1.0, "and down again")
+
+
+func test_flinch_jolts_away_from_the_hit_and_recovers() -> void:
+	var hit := _body()
+	var calm := _body()
+	_run(hit, 0.2)
+	_run(calm, 0.2)
+	hit.flinch(hit.to_global(Vector3(0, 1.4, -2)))
+	_run(hit, 0.08)
+	_run(calm, 0.08)
+	assert_gt(_bone_at(hit, BodyParts.Bone.HEAD).z, _bone_at(calm, BodyParts.Bone.HEAD).z + 0.04, "a blow from the front rocks the head back")
+	_run(hit, BodyMesh.FLINCH_S)
+	_run(calm, BodyMesh.FLINCH_S)
+	assert_almost_eq(_bone_at(hit, BodyParts.Bone.HEAD), _bone_at(calm, BodyParts.Bone.HEAD), Vector3.ONE * 0.005, "then recovers")
+
+
+func test_fall_crumples_over_time_without_sinking_into_the_ground() -> void:
+	var body := _body()
+	body.set_speed(FootMotor.WALK_SPEED)
+	_run(body, 0.5)
+	body.fall()
+	assert_true(body.is_down())
+	var t := 0.0
+	var lowest := INF
+	var head_at_tenth := 0.0
+	while t < BodyMesh.FALL_S + 0.1:
+		body._process(DT)
+		t += DT
+		for bone in BodyParts.BONE_NAMES.size():
+			lowest = minf(lowest, _world(body, bone).y)
+		if head_at_tenth == 0.0 and t >= 0.1:
+			head_at_tenth = _world(body, BodyParts.Bone.HEAD).y
+	assert_gt(head_at_tenth, 1.2, "no snap: still mostly upright a tenth of a second in")
+	assert_lt(_world(body, BodyParts.Bone.HEAD).y, 0.3, "lying with the head on the ground")
+	assert_lt(_world(body, BodyParts.Bone.PELVIS).y, 0.3, "and the hips")
+	assert_gt(lowest, -0.01, "no joint ever goes below the floor")
+
+
+func test_get_up_climbs_back_to_standing() -> void:
+	var body := _body()
+	body.fall()
+	_run(body, BodyMesh.FALL_S + 0.2)
+	body.get_up()
+	_run(body, BodyMesh.GET_UP_S * 0.6)
+	assert_true(body.is_down(), "still getting up")
+	var head := _world(body, BodyParts.Bone.HEAD).y
+	assert_between(head, 0.4, 1.5, "partway up")
+	_run(body, BodyMesh.GET_UP_S * 0.4 + 2.0 * DT)
+	assert_false(body.is_down())
+	assert_almost_eq(body.rotation.x, 0.0, 0.001)
+	assert_almost_eq(body.position, Vector3.ZERO, Vector3.ONE * 0.001)
+	assert_gt(_world(body, BodyParts.Bone.HEAD).y, 1.5, "standing tall")
+	assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "on its feet")
+
+
+func test_get_up_does_nothing_when_standing() -> void:
+	var body := _body()
+	body.get_up()
+	assert_false(body.is_down())
+
+
+func test_jump_tucks_a_knee_and_lands_with_a_dip() -> void:
+	var body := _body()
+	_run(body, 0.3)
+	var standing_pelvis := _bone_at(body, BodyParts.Bone.PELVIS).y
+	body.airborne = true
+	body.vertical_speed = FootMotor.JUMP_SPEED
+	_run(body, 0.2)
+	assert_gt(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.L_THIGH).get_euler().x, 0.6, "a knee comes up")
+	assert_gt(_bone_at(body, BodyParts.Bone.L_FOOT).y, 0.2, "that foot is tucked up off the ground")
+	body.vertical_speed = -FootMotor.JUMP_SPEED
+	_run(body, 0.3)
+	body.airborne = false
+	body.vertical_speed = 0.0
+	_run(body, 0.08)
+	assert_lt(_bone_at(body, BodyParts.Bone.PELVIS).y, standing_pelvis - 0.08, "the knees soak up the landing")
+	assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "feet on the ground")
+	_run(body, BodyMesh.LAND_S + 0.3)
+	assert_almost_eq(_bone_at(body, BodyParts.Bone.PELVIS).y, standing_pelvis, 0.03, "stands tall again")
+
+
+func test_a_hop_off_a_kerb_keeps_walking() -> void:
+	var body := _body()
+	body.set_speed(FootMotor.WALK_SPEED)
+	_run(body, 0.5)
+	body.airborne = true
+	body.vertical_speed = -1.0
+	_run(body, 0.08)
+	assert_lt(body._air_w, 0.05, "no tuck for a short drop")
+
+
+func test_every_idle_habit_appears_and_a_smoker_has_a_lit_cigarette() -> void:
+	var seen := {}
+	for seed in 60:
+		seen[BodyMesh.idle_for(seed)] = true
+	assert_eq(seen.size(), BodyMesh.Idle.size())
+	var body := _body()
+	body.set_idle(BodyMesh.Idle.SMOKING)
+	var cig := body.right_hand().get_node_or_null("Cigarette")
+	assert_not_null(cig)
+	var ember: MeshInstance3D = cig.get_node("Ember")
+	assert_true((ember.mesh.surface_get_material(0) as StandardMaterial3D).emission_enabled, "the tip glows")
+	body.set_idle(BodyMesh.Idle.POCKETS)
+	assert_null(body.right_hand().get_node_or_null("Cigarette"), "put out when the habit changes")
+
+
+func test_crossed_arms_fold_both_hands_in_front() -> void:
+	var body := _body()
+	body.set_idle(BodyMesh.Idle.ARMS_CROSSED)
+	_run(body, 0.5)
+	var chest := _bone_at(body, BodyParts.Bone.CHEST)
+	for hand: int in [BodyParts.Bone.L_HAND, BodyParts.Bone.R_HAND]:
+		var at := _bone_at(body, hand)
+		assert_lt(at.z, chest.z - 0.1, "hand in front of the chest")
+		assert_lt(absf(at.x), 0.2, "near the middle")
+		assert_between(at.y, 0.95, chest.y + 0.1, "at belly height")
+
+
+func test_head_turns_to_watch_but_not_behind() -> void:
+	var body := _body()
+	body.looking = true
+	body.look_at_point = Vector3(3, BodyMesh.EYE_HEIGHT, -1)
+	_run(body, 1.5)
+	var face := -body.skeleton.get_bone_global_pose(BodyParts.Bone.HEAD).basis.z
+	assert_gt(face.x, 0.6, "faces right, toward the point")
+	body.look_at_point = Vector3(0, BodyMesh.EYE_HEIGHT, 3)
+	_run(body, 1.5)
+	face = -body.skeleton.get_bone_global_pose(BodyParts.Bone.HEAD).basis.z
+	assert_lt(face.z, -0.6, "does not wrench round to look behind")
+
+
+func test_panic_throws_the_hands_up() -> void:
+	for seed: int in [1, 2]:
+		var body := _body(seed)
+		body.set_speed(FootMotor.RUN_SPEED)
+		body.panic = true
+		var highest := -INF
+		for i in 90:
+			body._process(DT)
+			highest = maxf(highest, _bone_at(body, BodyParts.Bone.L_HAND).y - _bone_at(body, BodyParts.Bone.L_UPPER_ARM).y)
+		assert_gt(highest, 0.0, "seed %d: hands above the shoulders" % seed)

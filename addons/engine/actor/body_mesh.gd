@@ -1,0 +1,835 @@
+class_name BodyMesh
+extends Node3D
+## A low-poly person on a skeleton, feet at the origin, facing -Z. Every move is
+## procedural: speed blends idle, walk and run; stances (aiming, a guard, fear, a
+## jump) and one-shot moves (punches, a bat swing, recoil, a flinch, a collapse and
+## a get-up) layer on top, and the pelvis drops so the lower sole touches the ground.
+
+## What a person does with their hands while standing about.
+enum Idle { PLAIN, ARMS_CROSSED, POCKETS, SMOKING, WATCH }
+
+const OUTFITS: Array[StringName] = [&"tracksuit", &"coat", &"jacket_jeans", &"skirt"]
+const HAIRS: Array[StringName] = [&"mullet", &"short", &"bald", &"perm", &"bob", &"long"]
+const MEN_OUTFITS: Array[StringName] = [&"tracksuit", &"coat", &"jacket_jeans"]
+const WOMEN_OUTFITS: Array[StringName] = [&"skirt", &"coat", &"tracksuit", &"skirt", &"jacket_jeans"]
+const MEN_HAIRS: Array[StringName] = [&"mullet", &"short", &"bald", &"perm", &"short"]
+const WOMEN_HAIRS: Array[StringName] = [&"perm", &"bob", &"long"]
+## Out of 100 townspeople.
+const WOMEN_PER_100 := 40
+const SKINS := PersonTex.SKINS
+## Paler tones are commoner on the estate; indices into SKINS.
+const TONE_ODDS: Array[int] = [0, 1, 1, 2, 2, 2, 3, 3, 4, 5]
+const HAIR_COLORS: Array[Color] = [
+	Color("4a3423"), Color("1e1a18"), Color("a8844e"), Color("8a8580"), Color("6a3a22"), Color("6e5638"),
+]
+const GREY := 3
+const TROUSERS := Color("34343a")
+const LEATHERS: Array[Color] = [Color("2b2420"), Color("3e2a1c"), Color("1c1c1e")]
+const KNITS: Array[Color] = [Color("7a2a3a"), Color("2f6a6a"), Color("b08a3a"), Color("8a7aa0"), Color("c8c0b0")]
+const TIGHTS: Array[Color] = [Color("6a5248"), Color("2a2426")]
+const SKIRTS: Array[Color] = [Color("2a3044"), Color("3a3a3c"), Color("4a3428"), Color("5a2430")]
+const TRAINERS := Color("e2e0da")
+const LEATHER_SHOES := Color("2a2420")
+const PUMPS: Array[Color] = [Color("4a1a20"), Color("1e1a1a"), Color("5a4030")]
+const CAP := Color("3c4436")
+const CIGARETTE := Color("e8e4d8")
+const EMBER := Color("ff6a1a")
+## One stride is two steps; it lengthens as the gait turns into a run.
+const WALK_STRIDE := 1.6
+const RUN_STRIDE := 3.0
+## How fast the shown speed follows the real one, per second; hides start and stop pops.
+const SPEED_EASE := 8.0
+## How fast the arms come up to aim and drop again, per second.
+const AIM_EASE := 18.0
+## A hop off a kerb is shorter than this and keeps the gait going.
+const AIR_DELAY := 0.12
+## Rising faster than this is a jump, not a stumble off a kerb: tuck at once.
+const TAKE_OFF_SPEED := 2.0
+## How long the gun arm stays up after a shot fired without aiming.
+const SHOT_RAISE_S := 0.8
+## How long a pistol shot's kick lasts; see BodyClips.RECOILS for every gun.
+const RECOIL_S: float = BodyClips.RECOILS[&"pistol"].length
+const FLINCH_S := 0.5
+const LAND_S := 0.35
+## Furthest the head turns (neck and head together) to watch someone, radians.
+const LOOK_MAX_YAW := 1.3
+const EYE_HEIGHT := 1.62
+## Seconds from `fall` until the body lies still, and from `get_up` until it stands.
+const FALL_S := BodyClips.FALL_S
+const GET_UP_S := BodyClips.GET_UP_S
+
+const B := BodyParts.Bone
+const LEGS := [[B.L_THIGH, B.L_SHIN, B.L_FOOT], [B.R_THIGH, B.R_SHIN, B.R_FOOT]]
+const ARMS := [[B.L_UPPER_ARM, B.L_FOREARM, B.L_HAND], [B.R_UPPER_ARM, B.R_FOREARM, B.R_HAND]]
+const GUN_ARM := [[B.R_UPPER_ARM, B.R_FOREARM, B.R_HAND]]
+const FEET: Array[int] = [B.L_FOOT, B.R_FOOT]
+## Heel and toe of a sole, under the ankle bone.
+const SOLE: Array[Vector3] = [Vector3(0, -BodyParts.ANKLE_HEIGHT, 0.06), Vector3(0, -BodyParts.ANKLE_HEIGHT, -0.2)]
+## Points that can touch the ground when the whole body tips over: bone, offset, radius.
+const CONTACTS := [
+	[B.L_FOOT, Vector3(0, -BodyParts.ANKLE_HEIGHT, 0.06), 0.0], [B.L_FOOT, Vector3(0, -BodyParts.ANKLE_HEIGHT, -0.2), 0.0],
+	[B.R_FOOT, Vector3(0, -BodyParts.ANKLE_HEIGHT, 0.06), 0.0], [B.R_FOOT, Vector3(0, -BodyParts.ANKLE_HEIGHT, -0.2), 0.0],
+	[B.L_FOOT, Vector3(0, -0.02, -0.12), 0.04], [B.R_FOOT, Vector3(0, -0.02, -0.12), 0.04],
+	[B.L_SHIN, Vector3.ZERO, 0.06], [B.R_SHIN, Vector3.ZERO, 0.06],
+	[B.PELVIS, Vector3.ZERO, 0.11], [B.SPINE, Vector3(0, 0.1, 0), 0.1], [B.CHEST, Vector3(0, 0.12, 0), 0.115],
+	[B.HEAD, Vector3(0, 0.12, 0), 0.11],
+	[B.L_FOREARM, Vector3.ZERO, 0.05], [B.R_FOREARM, Vector3.ZERO, 0.05],
+	[B.L_HAND, Vector3(0, -0.06, 0), 0.03], [B.R_HAND, Vector3(0, -0.06, 0), 0.03],
+]
+
+## Arms up in the stance for what is `held`.
+var aim_pose := false
+## How far the aim points up (negative: down), radians; tilts the arms and head.
+var aim_pitch := 0.0
+## What the right hand holds, &"fists", &"bat" or &"pistol": picks the aim stance.
+var held: StringName = &"fists"
+## Off the ground: the legs tuck while rising and reach down while falling.
+var airborne := false
+## Metres per second, up positive, while `airborne`.
+var vertical_speed := 0.0
+## Running scared: arms flail or cover the head.
+var panic := false
+## While `looking`, the head turns (within reach) toward this point in world space.
+var look_at_point := Vector3.ZERO
+var looking := false
+var skeleton: Skeleton3D
+## Footsteps play this much louder (or quieter) than the usual; townspeople tread softly.
+var step_db := -6.0
+
+var _speed := 0.0
+var _shown_speed := 0.0
+var _phase := 0.0
+var _time := 0.0
+var _seed := 0
+var _idle := Idle.PLAIN
+var _hand: BoneAttachment3D
+var _rot: Array[Vector3] = []
+var _aim_w := 0.0
+var _raise_s := 0.0
+var _look_w := 0.0
+var _panic_w := 0.0
+var _air_s := 0.0
+var _air_w := 0.0
+var _rise_w := 0.0
+var _drop_speed := 0.0
+var _land_t := LAND_S
+var _land_depth := 0.0
+var _clip: Dictionary = {}
+var _clip_t := 0.0
+var _jab_next := true
+var _shot_t := INF
+var _flinch_t := FLINCH_S
+var _flinch_from := Vector2.ZERO
+var _fallen := false
+var _getting_up := false
+var _down_clip: Dictionary = {}
+var _down_t := 0.0
+var _down_from: Array[Vector3] = []
+
+
+## Each trait has its own hash so outfits, faces and builds do not repeat together.
+static func _roll(seed: int, what: String, sides: int) -> int:
+	return posmod(hash([what, seed]), sides)
+
+
+static func is_female(seed: int) -> bool:
+	return _roll(seed, "sex", 100) < WOMEN_PER_100
+
+
+static func build_for(seed: int) -> BodyParts.Build:
+	var builds: Array[BodyParts.Build] = [BodyParts.Build.THIN, BodyParts.Build.AVERAGE, BodyParts.Build.AVERAGE, BodyParts.Build.HEAVY]
+	return builds[_roll(seed, "build", builds.size())]
+
+
+## Scale of the whole body: men 0.95 to 1.05, women 0.92 to 0.98.
+static func height_for(seed: int) -> float:
+	var t := _roll(seed, "height", 101) / 100.0
+	return lerpf(0.92, 0.98, t) if is_female(seed) else lerpf(0.95, 1.05, t)
+
+
+## 0 young, 1 middle-aged, 2 old.
+static func age_for(seed: int) -> int:
+	return _roll(seed, "age", 3)
+
+
+static func outfit_for(seed: int) -> StringName:
+	if is_female(seed):
+		return WOMEN_OUTFITS[posmod(seed, WOMEN_OUTFITS.size())]
+	return MEN_OUTFITS[posmod(seed, MEN_OUTFITS.size())]
+
+
+static func hair_for(seed: int) -> StringName:
+	if is_female(seed):
+		return WOMEN_HAIRS[posmod(seed / 3, WOMEN_HAIRS.size())]
+	return MEN_HAIRS[posmod(seed / 3, MEN_HAIRS.size())]
+
+
+## Hashed rather than cycled, so habits do not repeat with outfits.
+static func idle_for(seed: int) -> Idle:
+	return posmod(hash(["idle", seed]), Idle.size()) as Idle
+
+
+static func build(seed: int) -> BodyMesh:
+	var female := is_female(seed)
+	var outfit := outfit_for(seed)
+	var top: Material
+	var legs: Material
+	var shoes: Material
+	match outfit:
+		&"tracksuit":
+			top = _textured(&"tracksuit", seed, 0.7, 1.5)
+			legs = top
+			shoes = _cloth(TRAINERS, 0.6)
+		&"coat":
+			top = _textured(&"coat", seed, 0.95, 2.5)
+			legs = _cloth(TROUSERS, 0.85, PersonTex.cloth_normal(&"denim", 0, 1.0))
+			shoes = _cloth(LEATHER_SHOES, 0.4)
+		&"jacket_jeans":
+			top = _cloth(LEATHERS[_roll(seed, "leather", LEATHERS.size())], 0.45, PersonTex.cloth_normal(&"uniform", 0, 1.5), 4.0)
+			legs = _textured(&"denim", 0, 0.9, 2.5)
+			shoes = _cloth(LEATHER_SHOES, 0.4)
+		&"skirt":
+			top = _cloth(KNITS[_roll(seed, "knit", KNITS.size())], 0.9, PersonTex.cloth_normal(&"tracksuit", 0, 2.0))
+			legs = _cloth(TIGHTS[_roll(seed, "tights", TIGHTS.size())], 0.45)
+	if female:
+		shoes = _cloth(PUMPS[_roll(seed, "pumps", PUMPS.size())], 0.35)
+	var hair := hair_for(seed)
+	var age := age_for(seed)
+	var colour := _hair_colour(seed, age)
+	var moustache := not female and _roll(seed, "moustache", 10) < 3
+	var beards: Array[int] = [0, 1, 1, 2]
+	var beard := 0 if female else beards[_roll(seed, "beard", 4)] * mini(age, 1)
+	var body := _assemble(seed, female, build_for(seed), outfit, top, legs, shoes)
+	body._dress_face(seed, female, age, beard, colour)
+	body.set_meta("outfit", outfit)
+	body.set_meta("hair", hair)
+	body._add_skinned("Hair", BodyParts.hair(hair, female, moustache), _hair_material(colour))
+	match outfit:
+		&"coat":
+			body._add_skinned("CoatSkirt", BodyParts.skirt(&"coat"), top)
+		&"skirt":
+			var wool := _cloth(SKIRTS[_roll(seed, "skirt", SKIRTS.size())], 0.9, PersonTex.cloth_normal(&"coat", 0, 1.5))
+			body._add_skinned("Skirt", BodyParts.skirt(&"skirt"), wool)
+	body.skeleton.scale = Vector3.ONE * height_for(seed)
+	return body
+
+
+## A police officer: grey-green uniform under a peaked cap, often a moustache.
+static func build_officer(seed: int) -> BodyMesh:
+	var look := seed * 977 + 13
+	var uniform := _textured(&"uniform", 0, 0.85, 2.0)
+	var heavy := _roll(look, "build", 10) < 3
+	var body := _assemble(look, false, BodyParts.Build.HEAVY if heavy else BodyParts.Build.AVERAGE, &"uniform",
+		uniform, uniform, _cloth(Color("141414"), 0.3))
+	var age := mini(age_for(look), 1)
+	var colour := _hair_colour(look, age)
+	body._dress_face(look, false, age, _roll(look, "beard", 2), colour)
+	body.set_meta("outfit", &"uniform")
+	body._add_skinned("Hair", BodyParts.hair(&"short", false, _roll(look, "moustache", 2) == 0), _hair_material(colour))
+	body._add_skinned("Cap", BodyParts.cap(), _cloth(CAP, 0.8, PersonTex.cloth_normal(&"uniform", 0, 2.0)))
+	body.skeleton.scale = Vector3.ONE * lerpf(0.98, 1.05, _roll(look, "height", 101) / 100.0)
+	return body
+
+
+static func _hair_colour(seed: int, age: int) -> Color:
+	if age == 2 and _roll(seed, "grey", 3) > 0:
+		return HAIR_COLORS[GREY]
+	var i := _roll(seed, "hair colour", HAIR_COLORS.size() - 1)
+	return HAIR_COLORS[i if i < GREY else i + 1]
+
+
+static func _assemble(seed: int, female: bool, build: BodyParts.Build, outfit: StringName, top: Material, legs: Material, shoes: Material) -> BodyMesh:
+	var body := BodyMesh.new()
+	body.name = "BodyMesh"
+	body.skeleton = BodyParts.skeleton()
+	body.add_child(body.skeleton)
+	var mi := body._add_skinned("Body", BodyParts.body(female, build, outfit), null)
+	mi.set_surface_override_material(BodyParts.Surface.TOP, top)
+	mi.set_surface_override_material(BodyParts.Surface.LEGS, legs)
+	mi.set_surface_override_material(BodyParts.Surface.SHOES, shoes)
+	body.set_meta("female", female)
+	body.set_meta("build", build)
+	body._hand = BoneAttachment3D.new()
+	body._hand.name = "RightHand"
+	body._hand.bone_name = BodyParts.BONE_NAMES[B.R_HAND]
+	body.skeleton.add_child(body._hand)
+	body._seed = seed
+	body._rot.resize(BodyParts.BONE_NAMES.size())
+	body._rot.fill(Vector3.ZERO)
+	# Desynchronise idle fidgets so a crowd does not breathe in step.
+	body._time = posmod(seed * 7919, 1000) / 100.0
+	return body
+
+
+## Skin tone on the hands, neck and ears, and the painted face to match.
+func _dress_face(seed: int, female: bool, age: int, beard: int, hair_colour: Color) -> void:
+	var tone := TONE_ODDS[_roll(seed, "tone", TONE_ODDS.size())]
+	var lipstick := female and _roll(seed, "lipstick", 2) == 0
+	var face := PersonTex.face(tone, female, age, beard, hair_colour, _roll(seed, "iris", PersonTex.IRISES.size()), lipstick)
+	var mi: MeshInstance3D = skeleton.get_node("Body")
+	mi.set_surface_override_material(BodyParts.Surface.SKIN, _cloth(SKINS[tone], 0.55))
+	mi.set_surface_override_material(BodyParts.Surface.FACE, _face_material(face))
+
+
+static var _hair_materials: Dictionary = {}
+static var _materials: Dictionary = {}
+static var _ember: StandardMaterial3D
+
+
+## Shared per look: a material only one body holds is freed with it while the
+## renderer still lists it. Vertex colours carry the baked folds and bands.
+## `grain` repeats the normal map that many times round the body.
+static func _cloth(color: Color, roughness: float, normal: Texture2D = null, grain := 1.0) -> StandardMaterial3D:
+	var key := "flat:%s:%.2f:%s:%.1f" % [color.to_html(), roughness, normal.get_rid() if normal else 0, grain]
+	if not _materials.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = roughness
+		mat.vertex_color_use_as_albedo = true
+		mat.uv1_scale = Vector3(grain, grain, 1.0)
+		if normal:
+			mat.normal_enabled = true
+			mat.normal_texture = normal
+		_materials[key] = mat
+	return _materials[key]
+
+
+static func _textured(kind: StringName, seed: int, roughness: float, bumps: float) -> StandardMaterial3D:
+	var key := "tex:%s:%d" % [kind, seed]
+	if not _materials.has(key):
+		var mat := TexCache.material(kind, seed)
+		mat.roughness = roughness
+		mat.normal_enabled = true
+		mat.normal_texture = PersonTex.cloth_normal(kind, seed, bumps)
+		_materials[key] = mat
+	return _materials[key]
+
+
+static func _face_material(face: Texture2D) -> StandardMaterial3D:
+	var key := "face:%s" % face.get_rid()
+	if not _materials.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = face
+		mat.roughness = 0.55
+		mat.vertex_color_use_as_albedo = true
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_materials[key] = mat
+	return _materials[key]
+
+
+## Hair is an open shell, so its inside must render when seen from below.
+static func _hair_material(color: Color) -> StandardMaterial3D:
+	if not _hair_materials.has(color):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.albedo_texture = PersonTex.hair()
+		mat.normal_enabled = true
+		mat.normal_texture = PersonTex.hair_normal()
+		mat.roughness = 0.6
+		mat.vertex_color_use_as_albedo = true
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_hair_materials[color] = mat
+	return _hair_materials[color]
+
+
+## Glows on its own so a lit cigarette shows at night.
+static func _ember_material() -> StandardMaterial3D:
+	if _ember == null:
+		_ember = StandardMaterial3D.new()
+		_ember.albedo_color = EMBER
+		_ember.emission_enabled = true
+		_ember.emission = EMBER
+		_ember.emission_energy_multiplier = 2.5
+	return _ember
+
+
+func _add_skinned(node_name: String, mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	if mat:
+		mi.material_override = mat
+	skeleton.add_child(mi)
+	mi.skeleton = NodePath("..")
+	mi.skin = BodyParts.skin_binds(skeleton)
+	return mi
+
+
+## Follows the right hand bone; held items hang from it with the barrel along its -Y.
+func right_hand() -> Node3D:
+	return _hand
+
+
+## The habit shown while standing; a smoker gets a lit cigarette in the right hand.
+func set_idle(style: Idle) -> void:
+	_idle = style
+	var old := _hand.get_node_or_null("Cigarette")
+	if old:
+		old.free()
+	if style != Idle.SMOKING:
+		return
+	var cig := Node3D.new()
+	cig.name = "Cigarette"
+	_hand.add_child(cig)
+	# Pinched between the fingers, pointing out past the knuckles.
+	cig.position = Vector3(0, -0.075, -0.035)
+	MeshKit.add_box(cig, "Paper", Vector3(0.009, 0.009, 0.07), Vector3(0, 0, -0.025), MeshKit.flat(CIGARETTE))
+	MeshKit.add_box(cig, "Ember", Vector3(0.01, 0.01, 0.008), Vector3(0, 0, -0.063), _ember_material())
+
+
+func idle_style() -> Idle:
+	return _idle
+
+
+func set_speed(m_s: float) -> void:
+	_speed = m_s
+
+
+## A one-shot attack move: alternating jab and cross for &"fists", a swing for &"bat".
+func strike(weapon: StringName) -> void:
+	match weapon:
+		&"fists":
+			_clip = BodyClips.JAB if _jab_next else BodyClips.CROSS
+			_jab_next = not _jab_next
+		# A knife only stabs from the hand that holds it.
+		&"knife":
+			_clip = BodyClips.JAB
+		# A throw: the arm drives forward and lets go.
+		&"molotov", &"grenade":
+			_clip = BodyClips.CROSS
+		&"bat", &"crowbar":
+			_clip = BodyClips.BAT_SWING
+		_:
+			push_error("BodyMesh.strike: no strike move for '%s', expected fists, a blade, a bat or a throwable" % weapon)
+			return
+	_clip_t = 0.0
+
+
+## True from `strike` until the move has blended back out.
+func is_striking() -> bool:
+	return not _clip.is_empty() and _clip.get("strike", true)
+
+
+## Reloads `weapon` (a gun) by hand; a strike cuts it short.
+func reload(weapon: StringName) -> void:
+	match weapon:
+		&"shotgun":
+			_clip = BodyClips.RELOAD_SHOTGUN
+		&"vosa", &"samopal", &"bolt_rifle":
+			_clip = BodyClips.RELOAD_MAG
+		&"pistol", &"sokol":
+			_clip = BodyClips.RELOAD_PISTOL
+		_:
+			push_error("BodyMesh.reload: no reload move for '%s', expected a gun" % weapon)
+			return
+	_clip_t = 0.0
+
+
+## True while a reload plays.
+func is_reloading() -> bool:
+	return not _clip.is_empty() and not _clip.get("strike", true)
+
+
+## A gunshot: the gun arm comes up (if it was not already aiming) and kicks.
+func shot() -> void:
+	_shot_t = 0.0
+	_raise_s = SHOT_RAISE_S
+
+
+## A hit from `from` (world space): the body jolts away from it and recovers.
+## Someone lying down does not react.
+func flinch(from: Vector3) -> void:
+	if _fallen:
+		return
+	var local := to_local(from)
+	_flinch_from = Vector2(local.x, local.z).normalized()
+	if _flinch_from == Vector2.ZERO:
+		_flinch_from = Vector2(0, -1)
+	_flinch_t = 0.0
+
+
+## Collapses face down over about FALL_S seconds and lies still until `get_up` or `rise`.
+func fall() -> void:
+	if _fallen and not _getting_up:
+		return
+	_start_down(BodyClips.FALL)
+	_getting_up = false
+	_speed = 0.0
+	_shown_speed = 0.0
+
+
+## Climbs back to its feet over GET_UP_S seconds; does nothing unless lying down.
+func get_up() -> void:
+	if not _fallen or _getting_up:
+		return
+	_start_down(BodyClips.GET_UP)
+	_getting_up = true
+
+
+## True from `fall` until standing again.
+func is_down() -> bool:
+	return _fallen
+
+
+## Stands up at once, as after waking up somewhere else.
+func rise() -> void:
+	_fallen = false
+	_getting_up = false
+	rotation.x = 0.0
+	position = Vector3.ZERO
+
+
+func _start_down(clip: Dictionary) -> void:
+	_fallen = true
+	_down_clip = clip
+	_down_t = 0.0
+	_down_from = _rot.duplicate()
+	_clip = {}
+	_flinch_t = FLINCH_S
+	_shot_t = INF
+
+
+func _process(delta: float) -> void:
+	if _fallen:
+		_animate_down(delta)
+		return
+	_time += delta
+	_shown_speed = lerpf(_shown_speed, _speed, 1.0 - exp(-SPEED_EASE * delta))
+	var s := _shown_speed
+	var run := clampf((s - FootMotor.WALK_SPEED) / (FootMotor.RUN_SPEED - FootMotor.WALK_SPEED), 0.0, 1.0)
+	var was := _phase
+	_phase = fmod(_phase + TAU * s / lerpf(WALK_STRIDE, RUN_STRIDE, run) * delta, TAU)
+	var moving := smoothstep(0.05, 0.9, s)
+	# A foot strikes at phase 0 and PI (see _add_gait); none while in the air.
+	if moving > 0.5 and _air_w < 0.5 and (_phase < was or (was < PI and _phase >= PI)):
+		Sfx.footstep(global_position, step_db + lerpf(-2.0, 2.0, run))
+	_rot.fill(Vector3.ZERO)
+	_add_idle(1.0 - moving)
+	_add_habit(1.0 - run)
+	_add_gait(moving, run)
+	_panic_w = _ease(_panic_w, 1.0 if panic else 0.0, 4.0, delta)
+	_add_panic(_panic_w * moving)
+	_add_air(delta)
+	_add_landing(delta)
+	_add_look(delta)
+	_add_aim(delta)
+	_add_strike(delta)
+	_add_recoil(delta)
+	_add_flinch(delta)
+	for bone in _rot.size():
+		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
+	_ground(1.0 - _air_w)
+
+
+static func _ease(from: float, to: float, rate: float, delta: float) -> float:
+	return lerpf(from, to, 1.0 - exp(-rate * delta))
+
+
+## Breathing, a slow weight shift and a look around.
+func _add_idle(w: float) -> void:
+	if w <= 0.0:
+		return
+	var t := _time
+	_rot[B.CHEST] += Vector3(0.025 * sin(t * 1.7), 0, 0) * w
+	_rot[B.PELVIS] += Vector3(0, 0, 0.03 * sin(t * 0.5)) * w
+	_rot[B.SPINE] += Vector3(0, 0, -0.03 * sin(t * 0.5)) * w
+	_rot[B.HEAD] += Vector3(0.05 * sin(t * 0.31), 0.35 * sin(t * 0.21) * sin(t * 0.13), 0) * w
+	for side in 2:
+		var sign := -1.0 if side == 0 else 1.0
+		_rot[ARMS[side][0]] += Vector3(0.04 * sin(t * 1.7 + sign), 0, sign * 0.09) * w
+		_rot[ARMS[side][1]] += Vector3(0.18, 0, 0) * w
+	# Weight on one leg: that knee locks, the other softens.
+	var shift := sin(t * 0.5)
+	_rot[B.L_SHIN] += Vector3(-0.08 * maxf(shift, 0.0), 0, 0) * w
+	_rot[B.R_SHIN] += Vector3(-0.08 * maxf(-shift, 0.0), 0, 0) * w
+	_rot[B.L_THIGH] += Vector3(0.04 * maxf(shift, 0.0), 0, -0.03 * shift) * w
+	_rot[B.R_THIGH] += Vector3(0.04 * maxf(-shift, 0.0), 0, -0.03 * shift) * w
+
+
+## The arms of the habit, kept up at a stroll; smokers draw on the cigarette and
+## watch-wearers glance at it every few seconds.
+func _add_habit(w: float) -> void:
+	if w <= 0.0 or _idle == Idle.PLAIN:
+		return
+	match _idle:
+		Idle.ARMS_CROSSED:
+			_blend_arms(BodyClips.HABIT_CROSSED, w)
+		Idle.POCKETS:
+			_blend_arms(BodyClips.HABIT_POCKETS, w)
+		Idle.SMOKING:
+			var c := fmod(_time, 7.0)
+			var puff := smoothstep(0.0, 0.7, c) * (1.0 - smoothstep(1.9, 2.6, c))
+			_blend_arms(BodyClips.HABIT_SMOKE, w)
+			_blend_arms(BodyClips.HABIT_PUFF, w * puff)
+			_rot[B.HEAD] += Vector3(-0.1, 0.1, 0) * w * puff
+		Idle.WATCH:
+			var c := fmod(_time, 9.0)
+			var glance := smoothstep(0.0, 0.6, c) * (1.0 - smoothstep(2.4, 3.0, c))
+			_blend_arms(BodyClips.HABIT_WATCH, w * glance)
+			_rot[B.NECK] += Vector3(-0.25, -0.15, 0) * w * glance
+			_rot[B.HEAD] = _rot[B.HEAD].lerp(Vector3(-0.3, -0.25, 0), w * glance)
+
+
+func _blend_arms(pose: Dictionary, w: float) -> void:
+	for bone: int in BodyClips.ARM_BONES:
+		_rot[bone] = _rot[bone].lerp(pose.get(bone, Vector3.ZERO), w)
+
+
+
+## Walk and run share one cycle; `run` (0..1) deepens the knees, pumps the elbows
+## and leans the body in. The left foot strikes at phase 0, the right at PI.
+func _add_gait(w: float, run: float) -> void:
+	if w <= 0.0:
+		return
+	var lean := lerpf(0.06, 0.28, run)
+	var twist := lerpf(0.12, 0.16, run) * cos(_phase)
+	_rot[B.PELVIS] += Vector3(0, -twist, 0.05 * sin(2.0 * _phase) * (1.0 - run)) * w
+	_rot[B.SPINE] += Vector3(-lean * 0.5, twist * 0.9, 0) * w
+	_rot[B.CHEST] += Vector3(-lean * 0.5, twist * 1.1, 0) * w
+	_rot[B.NECK] += Vector3(lean * 0.6, -twist * 0.6, 0) * w
+	_rot[B.HEAD] += Vector3(lean * 0.3, -twist * 0.4, 0) * w
+	for side in 2:
+		var sign := -1.0 if side == 0 else 1.0
+		var p := _phase if side == 0 else _phase + PI
+		var hip := lerpf(0.42, 0.7, run) * cos(p) + 0.22 * run
+		var knee := -(lerpf(1.05, 1.95, run) * _wave(p, lerpf(1.3, 1.22, run) * PI, lerpf(0.5, 0.6, run) * PI)
+			+ lerpf(0.18, 0.55, run) * _wave(p, 0.2 * PI, 0.3 * PI))
+		# The sole's angle to the ground: heel strike toes up, push-off toes down.
+		var sole := lerpf(0.3, 0.05, run) * _wave(p, 0.0, 0.25 * PI) - lerpf(0.55, 0.8, run) * _wave(p, 0.85 * PI, 0.25 * PI)
+		_rot[LEGS[side][0]] += Vector3(hip, 0, 0) * w
+		_rot[LEGS[side][1]] += Vector3(knee, 0, 0) * w
+		_rot[LEGS[side][2]] += Vector3(sole - hip - knee, 0, 0) * w
+		# Each arm swings with the opposite leg.
+		var swing := -lerpf(0.38, 0.75, run) * cos(p)
+		var elbow := lerpf(0.25, 1.45, run) + lerpf(0.25, 0.35, run) * maxf(swing, 0.0) / 0.75
+		_rot[ARMS[side][0]] += Vector3(swing - 0.05, 0, sign * lerpf(0.08, 0.14, run)) * w
+		_rot[ARMS[side][1]] += Vector3(elbow, 0, 0) * w
+
+
+## Running scared: odd seeds clutch their head, even ones throw their arms about.
+func _add_panic(w: float) -> void:
+	if w <= 0.01:
+		return
+	var clutch := _seed % 2 == 1
+	for side in 2:
+		var sign := -1.0 if side == 0 else 1.0
+		var p := _phase if side == 0 else _phase + PI
+		var arm: Vector3
+		var fore: Vector3
+		if clutch:
+			arm = Vector3(2.0 + 0.1 * sin(p), sign * 0.35, sign * 0.55)
+			fore = Vector3(2.2, 0, 0)
+		else:
+			arm = Vector3(0.9 + 0.7 * sin(p + 0.5 * sin(2.3 * p)), 0, sign * (1.0 + 0.35 * sin(2.0 * p + sign)))
+			fore = Vector3(0.6 + 0.5 * maxf(sin(p * 2.0), 0.0), 0, 0)
+		_rot[ARMS[side][0]] = _rot[ARMS[side][0]].lerp(arm, w)
+		_rot[ARMS[side][1]] = _rot[ARMS[side][1]].lerp(fore, w)
+	_rot[B.SPINE] += Vector3(-0.12, 0, 0) * w
+	# A glance back over the shoulder every couple of seconds.
+	var back := smoothstep(0.6, 1.0, sin(_time * 2.7 + _seed))
+	_rot[B.NECK] += Vector3(0, 0.5 * back, 0) * w
+	_rot[B.HEAD] += Vector3(0.1, 0.8 * back, 0) * w
+
+
+## Rising, one knee comes up and the arms lift; falling, both legs reach for the ground.
+func _add_air(delta: float) -> void:
+	if airborne:
+		_air_s += delta
+		_drop_speed = maxf(-vertical_speed, 0.0)
+	else:
+		if _air_s > AIR_DELAY:
+			_land_t = 0.0
+			_land_depth = clampf(_drop_speed / FootMotor.JUMP_SPEED, 0.35, 1.0)
+		_air_s = 0.0
+	var aloft := airborne and (_air_s > AIR_DELAY or vertical_speed > TAKE_OFF_SPEED)
+	_air_w = _ease(_air_w, 1.0 if aloft else 0.0, 14.0 if airborne else 30.0, delta)
+	_rise_w = _ease(_rise_w, clampf(vertical_speed / FootMotor.JUMP_SPEED + 0.3, 0.0, 1.0), 6.0, delta)
+	if _air_w <= 0.01:
+		return
+	for bone: int in BodyClips.AIR_RISE:
+		var pose: Vector3 = BodyClips.AIR_DROP[bone].lerp(BodyClips.AIR_RISE[bone], _rise_w)
+		_rot[bone] = _rot[bone].lerp(pose, _air_w)
+
+
+
+## The knees soak up a landing, deeper the faster the fall.
+func _add_landing(delta: float) -> void:
+	if _land_t >= LAND_S:
+		return
+	_land_t += delta
+	var e := _land_depth * smoothstep(0.0, 0.05, _land_t) * (1.0 - smoothstep(0.1, LAND_S, _land_t))
+	for side in 2:
+		_rot[LEGS[side][0]] += Vector3(0.6, 0, 0) * e
+		_rot[LEGS[side][1]] += Vector3(-1.1, 0, 0) * e
+		_rot[LEGS[side][2]] += Vector3(0.5, 0, 0) * e
+		_rot[ARMS[side][0]] += Vector3(0.25, 0, 0) * e
+	_rot[B.SPINE] += Vector3(-0.25, 0, 0) * e
+
+
+## Turns the head (and a little of the neck) toward `look_at_point`, if not behind.
+func _add_look(delta: float) -> void:
+	var yaw := 0.0
+	var pitch := 0.0
+	var want := looking and not aim_pose
+	if want:
+		var d := to_local(look_at_point) - Vector3(0, EYE_HEIGHT, 0)
+		yaw = atan2(-d.x, -d.z)
+		pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -0.4, 0.4)
+		want = absf(yaw) < LOOK_MAX_YAW + 0.6
+		yaw = clampf(yaw, -LOOK_MAX_YAW, LOOK_MAX_YAW)
+	_look_w = _ease(_look_w, 1.0 if want else 0.0, 4.0, delta)
+	if _look_w <= 0.01:
+		return
+	_rot[B.NECK] = _rot[B.NECK].lerp(Vector3(_rot[B.NECK].x + pitch * 0.3, yaw * 0.35, 0), _look_w)
+	_rot[B.HEAD] = _rot[B.HEAD].lerp(Vector3(pitch * 0.7, yaw * 0.65, 0), _look_w)
+
+
+## Raises the arms into the stance for `held`, tilted to `aim_pitch`; a shot without
+## aiming raises only the gun arm.
+func _add_aim(delta: float) -> void:
+	_raise_s = maxf(_raise_s - delta, 0.0)
+	# A long gun is never held in one hand: lowered across the body when not aimed.
+	if WeaponSpecs.is_two_handed(held):
+		_blend_arms(BodyClips.CARRY_SHOTGUN, 1.0)
+	_aim_w = _ease(_aim_w, 1.0 if aim_pose or _raise_s > 0.0 else 0.0, AIM_EASE, delta)
+	if _aim_w <= 0.01:
+		return
+	var w := _aim_w
+	match &"long_gun" if WeaponSpecs.is_two_handed(held) else held:
+		&"long_gun":
+			var p := aim_pitch
+			_rot[B.SPINE] = _rot[B.SPINE].lerp(Vector3(p * 0.2, 0, 0), w)
+			for bone: int in BodyClips.AIM_SHOTGUN:
+				var pose: Vector3 = BodyClips.AIM_SHOTGUN[bone]
+				if bone == B.L_UPPER_ARM or bone == B.R_UPPER_ARM:
+					pose += Vector3(p * 0.8, 0, 0)
+				_rot[bone] = _rot[bone].lerp(pose, w)
+		&"pistol", &"sokol", &"vosa":
+			var p := aim_pitch
+			_rot[B.SPINE] = _rot[B.SPINE].lerp(Vector3(p * 0.2, 0, 0), w)
+			_rot[B.CHEST] = _rot[B.CHEST].lerp(Vector3(p * 0.2, 0, 0), w)
+			_rot[B.NECK] = _rot[B.NECK].lerp(Vector3(p * 0.15, 0, 0), w)
+			_rot[B.HEAD] = _rot[B.HEAD].lerp(Vector3(p * 0.3, 0, 0), w)
+			var tilt := Vector3(p * 0.6, 0, 0)
+			for bone in BodyClips.ARM_BONES if aim_pose else BodyClips.GUN_ARM_BONES:
+				var pose: Vector3 = BodyClips.AIM_PISTOL.get(bone, Vector3.ZERO)
+				if bone == B.L_UPPER_ARM or bone == B.R_UPPER_ARM:
+					pose += tilt
+				_rot[bone] = _rot[bone].lerp(pose, w)
+		&"bat", &"crowbar":
+			_blend_upper(BodyClips.AIM_BAT, w)
+		_:
+			_blend_upper(BodyClips.GUARD, w)
+
+
+func _blend_upper(pose: Dictionary, w: float) -> void:
+	for bone: int in BodyClips.UPPER_BONES:
+		_rot[bone] = _rot[bone].lerp(pose.get(bone, Vector3.ZERO), w)
+
+
+func _add_strike(delta: float) -> void:
+	if _clip.is_empty():
+		return
+	_clip_t += delta
+	if _clip_t >= _clip.length:
+		_clip = {}
+		return
+	BodyClips.blend_overlay(_clip, _clip_t, _rot)
+
+
+## The gun hand flips up and the shoulders rock back, then settle.
+func _add_recoil(delta: float) -> void:
+	var r: Dictionary = BodyClips.RECOILS.get(held, BodyClips.RECOILS[&"pistol"])
+	if _shot_t >= r.length:
+		return
+	_shot_t += delta
+	var k := _kick(_shot_t, r.peak)
+	var both := WeaponSpecs.is_two_handed(held) or (aim_pose and held != &"fists")
+	for arm: Array in ARMS if both else GUN_ARM:
+		_rot[arm[0]] += Vector3(r.arm, 0, 0) * k
+		_rot[arm[1]] += Vector3(r.fore, 0, 0) * k
+		_rot[arm[2]] += Vector3(r.hand, 0, 0) * k
+	_rot[B.CHEST] += Vector3(r.chest, 0, 0) * k
+	_rot[B.SPINE] += Vector3(r.spine, 0, 0) * k
+	_rot[B.HEAD] += Vector3(0.05, 0, 0) * k
+
+
+## Snaps away from the blow, the head a beat behind, knees dipping.
+func _add_flinch(delta: float) -> void:
+	if _flinch_t >= FLINCH_S:
+		return
+	_flinch_t += delta
+	var k := _kick(_flinch_t, 0.07)
+	var kh := _kick(_flinch_t, 0.11)
+	var back := -_flinch_from.y
+	var aside := _flinch_from.x
+	_rot[B.SPINE] += Vector3(0.18 * back, 0, 0.12 * aside) * k
+	_rot[B.CHEST] += Vector3(0.12 * back, -0.25 * aside, 0.08 * aside) * k
+	_rot[B.NECK] += Vector3(0.18 * back, 0, 0.1 * aside) * kh
+	_rot[B.HEAD] += Vector3(0.1 * back, -0.15 * aside, 0.12 * aside) * kh
+	for side in 2:
+		var sign := -1.0 if side == 0 else 1.0
+		_rot[ARMS[side][0]] += Vector3(0.2, 0, sign * 0.15) * k
+		_rot[ARMS[side][1]] += Vector3(0.35, 0, 0) * k
+		_rot[LEGS[side][0]] += Vector3(0.18, 0, 0) * k
+		_rot[LEGS[side][1]] += Vector3(-0.35, 0, 0) * k
+		_rot[LEGS[side][2]] += Vector3(0.17, 0, 0) * k
+
+
+## Rises to 1 at `peak` seconds and dies away over about six times that.
+static func _kick(t: float, peak: float) -> float:
+	var x := t / peak
+	return x * exp(1.0 - x)
+
+
+## The body clip in charge while down: a fall, lying still, or getting up.
+func _animate_down(delta: float) -> void:
+	var length: float = _down_clip.keys[-1][0]
+	if _down_t >= length and not _getting_up:
+		return
+	_down_t = minf(_down_t + delta, length)
+	var pitch := BodyClips.sample_body(_down_clip, _down_t, _down_from, _rot)
+	for bone in _rot.size():
+		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
+	skeleton.set_bone_pose_position(B.PELVIS, BodyParts.rest_origin(B.PELVIS))
+	_place_tipped(pitch)
+	if _getting_up and _down_t >= length:
+		rise()
+
+
+## Pitches the whole body and sets it down: the lowest part rests on the ground and
+## the knees stay where they are, so it tips over them rather than its feet.
+func _place_tipped(pitch: float) -> void:
+	rotation.x = pitch
+	var tip := Basis(Vector3.RIGHT, pitch)
+	var lowest := INF
+	for c: Array in CONTACTS:
+		var p := tip * (skeleton.get_bone_global_pose(c[0]) * (c[1] as Vector3))
+		lowest = minf(lowest, p.y - c[2])
+	var knees := (skeleton.get_bone_global_pose(B.L_SHIN).origin + skeleton.get_bone_global_pose(B.R_SHIN).origin) / 2.0
+	var slide := knees.z - (tip * knees).z
+	# Bone poses are in the skeleton's units; a tall or short body scales them.
+	position = Basis(Vector3.UP, rotation.y) * Vector3(0, -lowest, slide) * skeleton.scale.y
+
+
+## Drops (or lifts) the pelvis so the lowest heel or toe sits on y = 0; `w` below 1
+## leaves the pelvis partway up, as when the feet are off the ground.
+func _ground(w: float) -> void:
+	var rest := BodyParts.rest_origin(B.PELVIS)
+	skeleton.set_bone_pose_position(B.PELVIS, rest)
+	if w <= 0.0:
+		return
+	var lowest := INF
+	for foot in FEET:
+		var pose := skeleton.get_bone_global_pose(foot)
+		for p in SOLE:
+			lowest = minf(lowest, (pose * p).y)
+	skeleton.set_bone_pose_position(B.PELVIS, rest + Vector3(0, -lowest * w, 0))
+
+
+## 1 at `centre`, easing to 0 at `centre` +- `width`, wrapping around the cycle.
+static func _wave(p: float, centre: float, width: float) -> float:
+	var d := absf(wrapf(p - centre, -PI, PI))
+	if d >= width:
+		return 0.0
+	return 0.5 + 0.5 * cos(PI * d / width)

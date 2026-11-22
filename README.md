@@ -1,0 +1,59 @@
+# Engine
+
+Shared Godot 4.7 code for the games in `~/projects/my/games` (Hradov '91, Come Up). GDScript, standard build.
+Extracted from Hradov '91 at commit `4b46c43` (branch `campaign`); that repo holds the history.
+
+Everything is generated in code: meshes, textures, sound and music. There are no asset files.
+
+## What is in it
+
+`addons/engine/`, one class per file, all `class_name` globals:
+
+| Folder | What |
+|---|---|
+| `actor/` | People: procedural body mesh, skin, hair, clips, foot motor, player controller, pedestrian AI |
+| `vehicle/` | Cars: builder, physics drive, damage, audio, FX, seats, traffic and story drivers |
+| `world/` | District layout data (`EstateLayout`), builders for ground, buildings, props, skyline; 256 m cell streaming; lane and walk graphs; population |
+| `police/` | Wanted level, crime log, officers, dispatch, police drivers |
+| `combat/` | Health, weapons (specs, state, meshes), arsenal, throwables, pickups, wallet |
+| `time/` | Game clock, day cycle, weather, rain, wetness, night lights, sky |
+| `audio/` | Synth, sound and music generators, buses, SFX pool, ambience |
+| `gfx/` | Procedural textures and cache, wind |
+| `camera/` | Follow camera |
+| `core/` | Input map setup (autoload), physics layers |
+| `save/` | Settings file |
+
+Modules take their collaborators through `setup(...)`; none looks up game nodes by path.
+
+## Using it in a game
+
+The game keeps `addons/engine/` as a git subtree of this repo's `addon` branch:
+
+```bash
+# here, after committing engine changes
+tools/split.sh
+# in the game, first time
+git subtree add  --prefix=addons/engine ../engine addon --squash
+# in the game, later updates
+git subtree pull --prefix=addons/engine ../engine addon --squash
+```
+
+The game's `project.godot` needs the autoload `InputSetup="*res://addons/engine/core/input_setup.gd"`
+and the four physics layer names from this repo's `project.godot`.
+
+Fix engine bugs here, not in a game's copy. A change made inside a game's `addons/engine/` can be sent back with
+`git subtree push`, but that is easy to get wrong; prefer editing here and pulling.
+
+## Known limits
+
+- Content is still Hradov '91's: car models (`CarSpecs`), weapons (`WeaponSpecs`), pickup kinds in
+  `EstateLayout.PICKUP_KINDS`, 1991 clothing in `PersonTex`. A second game with its own cars or weapons needs these
+  turned into data the game registers; do that when Come Up first needs its own.
+- Tests here cover only modules that can be tested without a district. Most world, traffic and police tests use
+  Hradov's Družba estate and still run in Hradov '91.
+
+## Test
+
+```bash
+tools/test.sh
+```
