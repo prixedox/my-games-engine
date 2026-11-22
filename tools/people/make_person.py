@@ -2,7 +2,10 @@
 # the engine's 17-bone skeleton, standing in the engine's rest pose (arms and legs straight
 # down), so BodyMesh can drive it with the same poses and motion capture as everyone else.
 #
-#   blender -b --factory-startup --python tools/people/make_person.py -- <out.glb> <spec.json> [library]
+#   blender -b --factory-startup --python tools/people/make_person.py -- <out.gltf|out.glb> <spec.json> [library]
+#
+# A .gltf keeps its textures in a `textures` folder beside it, shared by every person written
+# to that folder; a .glb embeds them, and Godot then extracts a copy of each on import.
 #
 # spec.json: {"macro": {...MPFB macro details...}, "skin": "<mhmat path or empty>",
 #             "assets": ["<mhclo path>", ...], "proxy": "<proxy mhclo path or empty>"}
@@ -88,7 +91,7 @@ def fail(message):
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if len(argv) not in (2, 3):
-        fail("usage: -- <out.glb> <spec.json> [library]")
+        fail("usage: -- <out.gltf|out.glb> <spec.json> [library]")
     out_path, spec_path = argv[:2]
     library = argv[2] if len(argv) == 3 else ""
     with open(spec_path) as f:
@@ -222,7 +225,10 @@ def export(out_path, skeleton, meshes):
     skeleton.select_set(True)
     for m in meshes:
         m.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=out_path, use_selection=True, export_format="GLB",
+    separate = out_path.endswith(".gltf")
+    bpy.ops.export_scene.gltf(filepath=out_path, use_selection=True,
+                              export_format="GLTF_SEPARATE" if separate else "GLB",
+                              export_texture_dir="textures" if separate else "",
                               export_animations=False, export_skins=True, export_yup=True,
                               export_apply=False)
 

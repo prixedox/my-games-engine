@@ -67,3 +67,13 @@ sprint 16_55 at energy 1.1; subject 35: run 35_22 at energy 1.25) to a clip; its
 
 Credit, as CMU asks: the data used in this project was obtained from mocap.cs.cmu.edu. The database was created
 with funding from NSF EIA-0196217. It may ship inside a game but not be resold as data.
+
+## Ready-made people
+
+A game can swap the built-in low-poly bodies for realistic people made with MakeHuman: call
+`BodyMesh.use_people([...])` with their scenes before anyone is built. `tools/people/make_person.py` makes one
+in Blender with the MPFB 2 extension (MakeHuman for Blender) from a small JSON spec (body shape, skin, hair,
+clothes) and exports it skinned to the engine's 17 bones, so motion capture and every coded pose drive it
+unchanged; its header has the command. It needs MPFB installed in Blender and the MakeHuman asset packs
+unpacked into one folder. MakeHuman's base mesh, rig weights and the asset packs used are CC0; MPFB's code is
+GPL but is only run as a tool and nothing of it ships.
