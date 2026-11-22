@@ -28,8 +28,9 @@ func _run(body: BodyMesh, seconds: float) -> void:
 		body._process(DT)
 
 
+## Angle between thigh and shin; Euler angles cap at 90 degrees, and a running knee bends further.
 func _knee_bend(body: BodyMesh) -> float:
-	return absf(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.L_SHIN).get_euler().x)
+	return Vector3.DOWN.angle_to(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.L_SHIN) * Vector3.DOWN)
 
 
 func test_every_outfit_and_hair_builds() -> void:
@@ -101,8 +102,8 @@ func test_knees_bend_in_the_swing_and_more_when_running() -> void:
 			peak = maxf(peak, _knee_bend(body))
 		peaks.append(peak)
 	assert_gt(peaks[0], 0.8, "walking knee bends past 45 degrees")
-	# Motion capture: about 71 degrees in a brisk walk, 88 running.
-	assert_gt(peaks[1], peaks[0] + 0.2, "running bends the knee further")
+	# Motion capture: about 71 degrees in a brisk walk, 119 running.
+	assert_gt(peaks[1], peaks[0] + 0.6, "running bends the knee much further")
 
 
 func test_feet_take_turns() -> void:
@@ -338,6 +339,12 @@ func test_running_jump_is_a_stride() -> void:
 	_run(body, 0.12)
 	assert_gt(_pitch(body, b.L_THIGH), 0.6, "the lead knee drives up")
 	assert_lt(_pitch(body, b.R_THIGH), -0.2, "the trailing leg pushes off behind")
+	# The player reports no ground speed in the air; the leap must not turn into a hop.
+	body.set_speed(0.0)
+	body.vertical_speed = 0.0
+	_run(body, 0.2)
+	assert_lt(_pitch(body, b.R_THIGH), -0.2, "still a stride at the top")
+	assert_lt(_pitch(body, b.SPINE), -0.15, "leaning into the leap")
 
 
 func test_jump_clears_about_half_a_metre() -> void:
@@ -551,3 +558,23 @@ func test_a_person_with_other_bones_is_refused() -> void:
 	BodyMesh.use_people([])
 	assert_null(body)
 	assert_push_error("is not Head")
+
+
+func test_hinge_euler_keeps_a_deep_bend_on_one_axis_and_points_the_bone_the_same_way() -> void:
+	for bend: float in [0.4, 1.4, 1.6, 2.2, -2.0]:
+		for lean: float in [0.0, 0.2]:
+			var q := Quaternion.from_euler(Vector3(bend, 0, lean))
+			var e := BodyMesh._hinge_euler(q)
+			assert_almost_eq(e, Vector3(bend, 0, lean), Vector3.ONE * 1e-4, "bend %.1f lean %.1f" % [bend, lean])
+			var d := Quaternion.from_euler(e) * Vector3.DOWN
+			assert_almost_eq(d, q * Vector3.DOWN, Vector3.ONE * 1e-4)
+
+
+func test_running_arms_bend_at_the_elbow_without_twisting() -> void:
+	var body := _body()
+	body.set_speed(FootMotor.RUN_SPEED)
+	for i in 90:
+		body._process(DT)
+		for fore: int in [BodyParts.Bone.L_FOREARM, BodyParts.Bone.R_FOREARM]:
+			var r: Vector3 = body._rot[fore]
+			assert_lt(absf(r.y) + absf(r.z), 0.6, "frame %d forearm %d bends, not spins: %s" % [i, fore, r])

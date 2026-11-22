@@ -137,6 +137,9 @@ var _air_w := 0.0
 var _rise_w := 0.0
 ## This time in the air began with a jump, not a step off an edge.
 var _jumped := false
+## How much of a running leap (vs a standing hop) this jump is, fixed at take-off: in the air
+## the player reports no ground speed.
+var _jump_run_w := 0.0
 var _drop_speed := 0.0
 var _land_t := LAND_S
 var _land_depth := 0.0
@@ -704,7 +707,20 @@ func _add_gait(w: float) -> void:
 	var cycle := _phase / TAU
 	for bone in B.size():
 		var q := _gait_a.sample(bone, cycle).slerp(_gait_b.sample(bone, cycle), _gait_t)
-		_rot[bone] += q.get_euler() * w
+		_rot[bone] += (_hinge_euler(q) if HINGES.has(bone) else q.get_euler()) * w
+
+
+## Elbows and knees are hinges, and their bends pass 90 degrees in a run, where YXZ angles
+## lock and swap a bend about X for large turns about Y and Z that spin the limb whenever the
+## pose is scaled or blended.
+const HINGES: Array[int] = [B.L_FOREARM, B.R_FOREARM, B.L_SHIN, B.R_SHIN]
+
+
+## The angles of a hinge bone's rotation `q`: its bend about X and a sideways lean about Z,
+## read from where the bone points (no twist about Y, which a hinge does not have).
+static func _hinge_euler(q: Quaternion) -> Vector3:
+	var d := q * Vector3.DOWN
+	return Vector3(atan2(-d.z, -d.y), 0.0, asin(clampf(d.x, -1.0, 1.0)))
 
 
 ## The two clips to blend at speed `s` and how far toward the second.
@@ -760,6 +776,7 @@ func _add_air(delta: float) -> void:
 	if airborne:
 		if _air_s == 0.0:
 			_jumped = vertical_speed > TAKE_OFF_SPEED
+			_jump_run_w = smoothstep(1.0, 3.0, _shown_speed)
 		_air_s += delta
 		_drop_speed = maxf(-vertical_speed, 0.0)
 	else:
@@ -785,7 +802,7 @@ func _add_jump_pose() -> void:
 	var r := clampf(vertical_speed / FootMotor.JUMP_SPEED, -1.0, 1.0)
 	var push := smoothstep(0.35, 0.85, r)
 	var reach := 1.0 - smoothstep(-0.7, 0.0, r)
-	var run := smoothstep(1.0, 3.0, _shown_speed)
+	var run := _jump_run_w
 	for bone: int in BodyClips.JUMP_STAND_TUCK:
 		var stand: Vector3 = BodyClips.JUMP_STAND_TUCK[bone].lerp(BodyClips.JUMP_STAND_PUSH[bone], push) \
 			.lerp(BodyClips.JUMP_STAND_REACH[bone], reach)

@@ -53,10 +53,12 @@ MAX_TEXTURE = 1024
 STRAIGHTEN = ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r",
               "thigh_l", "calf_l", "thigh_r", "calf_r"]
 
-# Finger joint bends (radians, knuckle to tip) for a relaxed hand: MakeHuman's rest hand is flat
-# with spread fingers, which looks stiff swinging at a walker's side. Fingers bake into the hand.
-CURL = {"index": (0.25, 0.45, 0.35), "middle": (0.3, 0.5, 0.4), "ring": (0.35, 0.55, 0.4),
-        "pinky": (0.4, 0.6, 0.4), "thumb": (0.0, 0.2, 0.2)}
+# Finger joint bends (radians, knuckle to tip) for a relaxed, loosely closed hand, and how much
+# of each finger's spread from the middle finger to close: MakeHuman's rest hand is flat and
+# spread, which looks stiff swinging at a walker's side. Fingers bake into the hand.
+CURL = {"index": (0.5, 0.75, 0.5), "middle": (0.55, 0.8, 0.5), "ring": (0.6, 0.85, 0.5),
+        "pinky": (0.65, 0.9, 0.5), "thumb": (0.15, 0.35, 0.3)}
+CLOSE = {"index": 0.7, "ring": 0.7, "pinky": 0.6, "thumb": 0.7}
 
 
 def engine_bone_for(group):
@@ -179,11 +181,20 @@ def swing(pb, axis, angle):
 
 
 def relax_hands(rig):
-    """Bends every finger joint toward the palm: MakeHuman's rest hand is flat and spread."""
+    """Closes the fingers' spread toward the middle finger, then bends every joint toward the
+    palm: MakeHuman's rest hand is flat and spread."""
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.mode_set(mode="POSE")
     bpy.context.view_layer.update()
     for side in ("l", "r"):
+        middle = rig.pose.bones["middle_01_" + side]
+        for finger, share in CLOSE.items():
+            pb = rig.pose.bones["%s_01_%s" % (finger, side)]
+            here = (pb.tail - pb.head).normalized()
+            toward = (middle.tail - middle.head).normalized()
+            axis = here.cross(toward)
+            if axis.length > 1e-6:
+                swing(pb, axis.normalized(), here.angle(toward) * share)
         for finger, bends in CURL.items():
             for joint, bend in enumerate(bends):
                 pb = rig.pose.bones["%s_%02d_%s" % (finger, joint + 1, side)]

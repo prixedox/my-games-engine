@@ -14,6 +14,11 @@ extends SceneTree
 ## rest), so an engine bone's world rotation is the CMU one carried into engine axes, times
 ## a fixed rotation from the engine bone's rest direction to the CMU bone's rest direction
 ## (CMU rests in a T-pose with the arms out, the engine with them down).
+##
+## Arms keep only where the elbow and wrist go, not CMU's twist about each bone: its elbow
+## hinge is tilted and its upper arm turned in, which places the joints right but spins the
+## palm and flops the wrist on a real hand. Each arm bone is swung straight from its rest
+## direction to its captured one, so the palms face the body, and the wrist is held neutral.
 
 const B := BodyParts.Bone
 ## ASF length units are 1/0.45 inch.
@@ -217,7 +222,18 @@ func _engine_pose(poses: Array, t: float, heading: Basis) -> Array[Quaternion]:
 		var parent: int = BodyParts.BONE_REST[bone][0]
 		var l := global[bone] if parent < 0 else global[parent].inverse() * global[bone]
 		local.append(l.get_rotation_quaternion())
+	for arm: Array in [[B.L_UPPER_ARM, B.L_FOREARM, B.L_HAND], [B.R_UPPER_ARM, B.R_FOREARM, B.R_HAND]]:
+		_untwist_arm(local, arm[0], arm[1], arm[2])
 	return local
+
+
+## Rebuilds an arm's local rotations as pure swings that send each bone the same way.
+static func _untwist_arm(local: Array[Quaternion], upper: int, fore: int, hand: int) -> void:
+	var elbow_dir := local[upper] * Vector3.DOWN
+	var wrist_dir := local[upper] * local[fore] * Vector3.DOWN
+	local[upper] = Quaternion(Vector3.DOWN, elbow_dir.normalized())
+	local[fore] = Quaternion(Vector3.DOWN, (local[upper].inverse() * wrist_dir).normalized())
+	local[hand] = Quaternion.IDENTITY
 
 
 ## Turns the engine bone's rest direction onto the CMU bone's rest direction (in engine axes).
