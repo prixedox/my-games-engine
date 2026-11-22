@@ -239,13 +239,16 @@ const GET_UP := {
 
 
 ## Idle habits, worn while standing still.
+## Solved for joint targets on a MakeHuman man: crossed, each wrist just past the midline so
+## the fingers end under the other arm (left on top); in pockets, the wrists at the front
+## trouser pockets with the elbows out behind.
 const HABIT_CROSSED := {
-	B.L_UPPER_ARM: Vector3(0.3, -1.25, -0.25), B.L_FOREARM: Vector3(1.45, 0, 0), B.L_HAND: Vector3(0, 0, 0),
-	B.R_UPPER_ARM: Vector3(0.3, 1.25, 0.25), B.R_FOREARM: Vector3(1.3, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.12, -1.2, -0.41), B.L_FOREARM: Vector3(1.7, 0, 0), B.L_HAND: Vector3(0, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.02, 1.17, 0.33), B.R_FOREARM: Vector3(1.68, 0, 0),
 }
 const HABIT_POCKETS := {
-	B.L_UPPER_ARM: Vector3(0.0, -0.55, -0.15), B.L_FOREARM: Vector3(0.75, 0, 0), B.L_HAND: Vector3(0.4, 0, 0),
-	B.R_UPPER_ARM: Vector3(0.0, 0.55, 0.15), B.R_FOREARM: Vector3(0.75, 0, 0), B.R_HAND: Vector3(0.4, 0, 0),
+	B.L_UPPER_ARM: Vector3(-0.48, -1.05, 0.1), B.L_FOREARM: Vector3(1.2, 0, -0.28), B.L_HAND: Vector3(0.3, 0, 0),
+	B.R_UPPER_ARM: Vector3(-0.48, 1.05, -0.1), B.R_FOREARM: Vector3(1.2, 0, 0.28), B.R_HAND: Vector3(0.3, 0, 0),
 }
 const HABIT_SMOKE := {
 	B.L_UPPER_ARM: Vector3(0.15, -0.6, -0.1), B.L_FOREARM: Vector3(1.5, 0, 0),
