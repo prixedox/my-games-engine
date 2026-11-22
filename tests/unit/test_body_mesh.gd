@@ -310,7 +310,7 @@ func test_standing_jump_pushes_off_tucks_reaches_and_lands_with_a_dip() -> void:
 	body.vertical_speed = FootMotor.JUMP_SPEED
 	_run(body, 0.12)
 	assert_lt(_pitch(body, b.L_FOOT), -0.3, "push-off points the toes")
-	assert_gt(_pitch(body, b.L_UPPER_ARM), 0.8, "the arms swing up")
+	assert_gt(_bone_at(body, b.L_HAND).y, _bone_at(body, b.L_UPPER_ARM).y, "the arms swing up past the shoulders")
 	body.vertical_speed = 0.0
 	_run(body, 0.15)
 	for thigh: int in [b.L_THIGH, b.R_THIGH]:
@@ -585,25 +585,14 @@ func test_a_leap_leads_with_the_leg_swinging_through() -> void:
 		body.free()
 
 
-func test_wind_up_crouches_then_gives_way_to_the_jump() -> void:
+func test_standing_jump_springs_out_of_a_crouch_in_the_air() -> void:
 	var b := BodyParts.Bone
 	var body := _body()
 	_run(body, 0.3)
-	var standing_pelvis := _bone_at(body, b.PELVIS).y
-	body.wind_up(0.12)
-	_run(body, 0.12)
-	assert_lt(_bone_at(body, b.PELVIS).y, standing_pelvis - 0.1, "crouches")
-	assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "with the feet planted")
 	body.airborne = true
 	body.vertical_speed = FootMotor.JUMP_SPEED
-	_run(body, 0.12)
-	assert_lt(_pitch(body, b.L_FOOT), -0.3, "then springs off the toes")
+	_run(body, 2 * DT)
+	assert_gt(_pitch(body, b.L_THIGH), 0.4, "leaves the ground crouched")
+	_run(body, BodyMesh.CROUCH_HOLD_S + BodyMesh.SPRING_S)
+	assert_lt(_pitch(body, b.L_FOOT), -0.3, "and has sprung straight off the toes")
 
-
-func test_wind_up_without_a_jump_stands_back_up() -> void:
-	var body := _body()
-	_run(body, 0.3)
-	var standing_pelvis := _bone_at(body, BodyParts.Bone.PELVIS).y
-	body.wind_up(0.12)
-	_run(body, 0.6)
-	assert_almost_eq(_bone_at(body, BodyParts.Bone.PELVIS).y, standing_pelvis, 0.02)

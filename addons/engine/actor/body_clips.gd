@@ -263,6 +263,13 @@ const HABIT_WATCH := {
 ## A jump, in three phases by vertical speed: the push-off, the top and the reach for the
 ## ground. From standing it is a two-footed hop, arms driven overhead and both knees tucked;
 ## from a run it is a leaning split leap that lands on the lead heel, arms in opposition.
+const JUMP_STAND_CROUCH := {
+	B.SPINE: Vector3(-0.35, 0, 0), B.NECK: Vector3(0.15, 0, 0),
+	B.L_THIGH: Vector3(0.75, 0, 0), B.L_SHIN: Vector3(-1.3, 0, 0), B.L_FOOT: Vector3(0.55, 0, 0),
+	B.R_THIGH: Vector3(0.75, 0, 0), B.R_SHIN: Vector3(-1.3, 0, 0), B.R_FOOT: Vector3(0.55, 0, 0),
+	B.L_UPPER_ARM: Vector3(-0.7, 0, -0.1), B.L_FOREARM: Vector3(0.3, 0, 0),
+	B.R_UPPER_ARM: Vector3(-0.7, 0, 0.1), B.R_FOREARM: Vector3(0.3, 0, 0),
+}
 const JUMP_STAND_PUSH := {
 	B.SPINE: Vector3(0.05, 0, 0), B.NECK: Vector3(-0.05, 0, 0),
 	B.L_THIGH: Vector3(-0.05, 0, 0), B.L_SHIN: Vector3(-0.05, 0, 0), B.L_FOOT: Vector3(-0.6, 0, 0),

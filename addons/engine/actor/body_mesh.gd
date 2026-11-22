@@ -60,6 +60,10 @@ const HEAD_STEADY := 0.85
 const AIM_EASE := 18.0
 ## A hop off a kerb is shorter than this and keeps the gait going.
 const AIR_DELAY := 0.12
+## A standing jump leaves the ground crouched, holds it this long, then springs straight over
+## SPRING_S: the push-off, shown in the air so the press is never held back.
+const CROUCH_HOLD_S := 0.03
+const SPRING_S := 0.08
 ## Rising faster than this is a jump, not a stumble off a kerb: tuck at once.
 const TAKE_OFF_SPEED := 2.0
 ## How long the gun arm stays up after a shot fired without aiming.
@@ -142,9 +146,6 @@ var _jumped := false
 var _jump_run_w := 0.0
 ## The leap leads with the right leg (the stride poses are written leading with the left).
 var _jump_mirror := false
-## Seconds into a crouch before a standing jump, or -1; and how long it lasts.
-var _wind_t := -1.0
-var _wind_s := 0.0
 var _drop_speed := 0.0
 var _land_t := LAND_S
 var _land_depth := 0.0
@@ -591,7 +592,6 @@ func _process(delta: float) -> void:
 	_add_lean(1.0 - _air_w)
 	_panic_w = _ease(_panic_w, 1.0 if panic else 0.0, 4.0, delta)
 	_add_panic(_panic_w * moving)
-	_add_wind_up(delta)
 	_add_air(delta)
 	_add_landing(delta)
 	_add_look(delta)
@@ -796,7 +796,8 @@ func _add_air(delta: float) -> void:
 				_land_depth *= lerpf(1.0, 0.45, _jump_run_w)
 		_air_s = 0.0
 	var aloft := airborne and (_air_s > AIR_DELAY or vertical_speed > TAKE_OFF_SPEED)
-	_air_w = _ease(_air_w, 1.0 if aloft else 0.0, 14.0 if airborne else 30.0, delta)
+	# A jump snaps into its pose: the press must show at once.
+	_air_w = _ease(_air_w, 1.0 if aloft else 0.0, (30.0 if _jumped else 14.0) if airborne else 30.0, delta)
 	_rise_w = _ease(_rise_w, clampf(vertical_speed / FootMotor.JUMP_SPEED + 0.3, 0.0, 1.0), 6.0, delta)
 	if _air_w <= 0.01:
 		return
@@ -822,32 +823,10 @@ func _add_jump_pose() -> void:
 			.lerp(BodyClips.JUMP_RUN_REACH[side], reach)
 		if _jump_mirror:
 			stride = Vector3(stride.x, -stride.y, -stride.z)
+		# A hop leaves the ground at once and springs out of a crouch in its first moments,
+		# so the push-off shows without holding the jump back.
+		stand = BodyClips.JUMP_STAND_CROUCH[bone].lerp(stand, smoothstep(CROUCH_HOLD_S, CROUCH_HOLD_S + SPRING_S, _air_s))
 		_rot[bone] = _rot[bone].lerp(stand.lerp(stride, run), _air_w)
-
-
-## Crouches over `seconds` (arms swinging back) to spring from: the player holds a standing
-## jump that long. The crouch gives way to the push-off once the body leaves the ground.
-func wind_up(seconds: float) -> void:
-	_wind_t = 0.0
-	_wind_s = seconds
-
-
-func _add_wind_up(delta: float) -> void:
-	if _wind_t < 0.0:
-		return
-	# Whoever asked never jumped (knocked down, or the ground went): stand back up.
-	if airborne or _wind_t > _wind_s + 0.2:
-		_wind_t = -1.0
-		return
-	_wind_t += delta
-	var e := smoothstep(0.0, _wind_s, _wind_t)
-	for side in 2:
-		_rot[LEGS[side][0]] += Vector3(0.75, 0, 0) * e
-		_rot[LEGS[side][1]] += Vector3(-1.3, 0, 0) * e
-		_rot[LEGS[side][2]] += Vector3(0.55, 0, 0) * e
-		_rot[ARMS[side][0]] += Vector3(-0.7, 0, 0) * e
-		_rot[ARMS[side][1]] += Vector3(0.3, 0, 0) * e
-	_rot[B.SPINE] += Vector3(-0.35, 0, 0) * e
 
 
 ## The knees soak up a landing, deeper the faster the fall.

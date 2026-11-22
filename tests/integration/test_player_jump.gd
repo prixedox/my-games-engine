@@ -35,10 +35,9 @@ func _frames_until_airborne() -> int:
 	return -1
 
 
-func test_standing_jump_crouches_before_it_leaves_the_ground() -> void:
+func test_standing_jump_leaves_at_once() -> void:
 	var f := await _frames_until_airborne()
-	var hz := Engine.physics_ticks_per_second
-	assert_between(f, int(Player.JUMP_WIND_UP_S * hz), int(Player.JUMP_WIND_UP_S * hz) + 3, "leaves after the crouch")
+	assert_between(f, 1, 3, "no wait between the press and the jump")
 
 
 func test_running_jump_leaves_at_once() -> void:
