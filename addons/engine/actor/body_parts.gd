@@ -152,8 +152,9 @@ static func _torso(b: SkinBuilder, s: Dictionary, outfit: StringName) -> PackedV
 	var top := [
 		[1.535, 0.066 * n, 0.056 * n, 0.06 * n, 2.0, -0.004],
 		[1.51, 0.13, 0.068, 0.076, 2.2],
-		[1.475, s.shoulder, 0.085, 0.088, 3.0],
-		[1.42, s.shoulder - 0.012, s.chest_front - 0.012 + bust * 0.3, 0.098, 2.8],
+		# Narrower than the shoulders themselves: the arm's cap rounds off the outside.
+		[1.47, s.shoulder - 0.022, 0.085, 0.088, 2.6],
+		[1.42, s.shoulder - 0.02, s.chest_front - 0.012 + bust * 0.3, 0.098, 2.6],
 		[1.36, s.chest_x + 0.004, s.chest_front + bust * 0.8, 0.1, 2.5],
 		[1.3, s.chest_x, s.chest_front + bust, 0.098, 2.4],
 		[1.23, lerpf(s.chest_x, w, 0.45), s.chest_front - 0.006 + belly * 0.35 + bust * 0.2, 0.094, 2.3],
@@ -255,10 +256,11 @@ static func _arm(b: SkinBuilder, s: Dictionary, side: float, outfit: StringName)
 	var o := ARM_OUT * side
 	var cuff := 0.042 * k if outfit != &"tracksuit" else 0.036 * k
 	var rings := [
-		[1.49, 0.014 * k, 0.016 * k, 0.016 * k, 2.0, 0.0, o * 0.2 - side * 0.01],
-		[1.481, 0.04 * k, 0.046 * k, 0.046 * k, 2.0, 0.0, o * 0.4 - side * 0.006],
-		[1.455, 0.056 * k, 0.06 * k, 0.06 * k, 2.0, 0.0, o * 0.7],
-		[1.42, 0.058 * k, 0.059 * k, 0.059 * k, 2.0, 0.0, o],
+		# The cap tucks into the slope of the shoulder rather than sitting on top of it.
+		[1.482, 0.014 * k, 0.016 * k, 0.016 * k, 2.0, 0.0, o * 0.2 - side * 0.035],
+		[1.474, 0.036 * k, 0.042 * k, 0.042 * k, 2.0, 0.0, o * 0.4 - side * 0.024],
+		[1.452, 0.052 * k, 0.056 * k, 0.056 * k, 2.0, 0.0, o * 0.7 - side * 0.01],
+		[1.41, 0.056 * k, 0.057 * k, 0.057 * k, 2.0, 0.0, o],
 		[1.34, 0.051 * k, 0.054 * k, 0.051 * k, 2.0, 0.0, o],
 		[1.26, 0.05 * k, 0.051 * k, 0.05 * k, 2.0, 0.0, o],
 		[1.2, 0.047 * k, 0.046 * k, 0.051 * k, 2.0, 0.0, o],
