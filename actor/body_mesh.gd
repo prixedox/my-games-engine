@@ -699,9 +699,9 @@ func _add_idle(w: float) -> void:
 	_rot[B.HEAD] += Vector3(0.05 * sin(t * 0.31), 0.35 * sin(t * 0.21) * sin(t * 0.13), 0) * w
 	for side in 2:
 		var sign := -1.0 if side == 0 else 1.0
-		# Relaxed arms hang a little forward and away, elbows soft, never dead straight.
-		_rot[ARMS[side][0]] += Vector3(0.06 + 0.04 * sin(t * 1.7 + sign), 0, sign * 0.11) * w
-		_rot[ARMS[side][1]] += Vector3(0.3, 0, 0) * w
+		# Relaxed arms hang beside the thighs, a little away from the hips, elbows only just soft.
+		_rot[ARMS[side][0]] += Vector3(-0.03 + 0.02 * sin(t * 1.7 + sign), 0, sign * 0.11) * w
+		_rot[ARMS[side][1]] += Vector3(0.12, 0, 0) * w
 	# Weight on one leg: that knee locks, the other softens.
 	var shift := sin(t * 0.5)
 	_rot[B.L_SHIN] += Vector3(-0.08 * maxf(shift, 0.0), 0, 0) * w
