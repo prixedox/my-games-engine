@@ -5,10 +5,10 @@ extends RefCounted
 
 signal changed(stars: int)
 
-enum Crime { GUNFIRE, ASSAULT, CARJACK, MURDER, ASSAULT_OFFICER, POLICE_CAR }
+enum Crime { GUNFIRE, ASSAULT, CARJACK, MURDER, ASSAULT_OFFICER, POLICE_CAR, EVADING }
 
 const STARS := {
-	Crime.GUNFIRE: 1, Crime.ASSAULT: 1, Crime.CARJACK: 1,
+	Crime.GUNFIRE: 1, Crime.ASSAULT: 1, Crime.CARJACK: 1, Crime.EVADING: 1,
 	Crime.MURDER: 2, Crime.ASSAULT_OFFICER: 2, Crime.POLICE_CAR: 2,
 }
 const MAX_STARS := 2

@@ -88,8 +88,11 @@ func test_a_burst_climbs_and_settles_between_bursts() -> void:
 		w.tick(DT)
 		if w.fire():
 			shots += 1
+			if shots == 1:
+				assert_eq(w.shot_climb, 0.0, "the first round flies true")
 	assert_gt(shots, 9, "fires fast while held")
 	assert_gt(w.climb, 3.0, "the muzzle climbs during the burst")
+	assert_gt(w.shot_climb, 2.0, "and later rounds fly with it")
 	assert_lte(w.climb, w.spec.climb_max, "up to a cap")
 	_wait(w, 1.0)
 	assert_eq(w.climb, 0.0, "and settles when the trigger is let go")

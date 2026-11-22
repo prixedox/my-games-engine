@@ -64,7 +64,7 @@ var _rng := RandomNumberGenerator.new()
 var _body: BodyMesh
 
 
-static func attach(target: Car, graph: LaneGraph, lane: int, seed: int, junction_locks: JunctionLocks) -> TrafficDriver:
+static func attach(target: Car, graph: LaneGraph, lane: int, seed: int, junction_locks: JunctionLocks, driver: BodyMesh = null) -> TrafficDriver:
 	var d := TrafficDriver.new()
 	d.name = "TrafficDriver"
 	d.car = target
@@ -75,7 +75,7 @@ static func attach(target: Car, graph: LaneGraph, lane: int, seed: int, junction
 	target.set_meta("traffic", true)
 	target.add_child(d)
 	# Built from the same seed a carjack gives the pedestrian it pulls out.
-	d._body = BodyMesh.build(target.get_instance_id())
+	d._body = driver if driver else BodyMesh.build(target.get_instance_id())
 	target.seat(d._body, Car.LEFT)
 	return d
 

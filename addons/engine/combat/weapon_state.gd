@@ -7,6 +7,9 @@ var ammo_in_mag := 0
 var reserve := 0
 ## Extra spread in degrees built up by a burst of automatic fire.
 var climb := 0.0
+## The climb the last round left the muzzle with: what the rounds before it built up, so
+## the first round of a burst flies as true as a single shot.
+var shot_climb := 0.0
 
 var _cooldown_s := 0.0
 var _reload_s := 0.0
@@ -57,6 +60,7 @@ func fire() -> bool:
 	_cooldown_s = spec.cooldown
 	if uses_ammo():
 		ammo_in_mag -= 1
+	shot_climb = climb
 	climb = minf(climb + spec.get("climb", 0.0), spec.get("climb_max", 0.0))
 	return true
 

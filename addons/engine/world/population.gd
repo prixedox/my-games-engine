@@ -5,6 +5,9 @@ extends Node3D
 
 const PEDESTRIANS := 32
 const TRAFFIC := 9
+## Which traffic car is the police patrol: a lidovka slot, as police cars are lidovkas, so
+## the mix of kinds on the road stays the same.
+const PATROL := 6
 const CLEAR_OF_SPAWN := 25.0
 const TRAFFIC_GAP := 30.0
 ## Replacements for the dead appear at least this far from the player.
@@ -69,12 +72,15 @@ static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed:
 		if placed.any(func(q: Vector2) -> bool: return q.distance_to(at) < TRAFFIC_GAP):
 			continue
 		var kind: StringName = CarSpecs.KINDS[pop.traffic.size() % CarSpecs.KINDS.size()]
-		var car := CarBuilder.build(kind, 100 + pop.traffic.size())
+		# A patrol on its rounds; it hands out speeding tickets.
+		var patrol := pop.traffic.size() == PATROL
+		var car := CarBuilder.build_police(100 + pop.traffic.size()) if patrol else CarBuilder.build(kind, 100 + pop.traffic.size())
 		car.name = "Traffic%d" % pop.traffic.size()
 		car.position = Vector3(at.x, WorldBuilder.PARKED_DROP, at.y)
 		car.rotation.y = atan2(-info.dir.x, -info.dir.y)
 		cars.add_child(car)
-		TrafficDriver.attach(car, lanes, lane, rng.randi(), pop.junction_locks).keep_clear_of = player
+		var officer := BodyMesh.build_officer(100 + pop.traffic.size()) if patrol else null
+		TrafficDriver.attach(car, lanes, lane, rng.randi(), pop.junction_locks, officer).keep_clear_of = player
 		pop.traffic.append(car)
 		placed.append(at)
 	return pop
