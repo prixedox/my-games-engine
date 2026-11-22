@@ -296,24 +296,61 @@ func test_get_up_does_nothing_when_standing() -> void:
 	assert_false(body.is_down())
 
 
-func test_jump_tucks_a_knee_and_lands_with_a_dip() -> void:
+func _pitch(body: BodyMesh, bone: int) -> float:
+	return body.skeleton.get_bone_pose_rotation(bone).get_euler().x
+
+
+func test_standing_jump_pushes_off_tucks_reaches_and_lands_with_a_dip() -> void:
+	var b := BodyParts.Bone
 	var body := _body()
 	_run(body, 0.3)
-	var standing_pelvis := _bone_at(body, BodyParts.Bone.PELVIS).y
+	var standing_pelvis := _bone_at(body, b.PELVIS).y
 	body.airborne = true
 	body.vertical_speed = FootMotor.JUMP_SPEED
-	_run(body, 0.2)
-	assert_gt(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.L_THIGH).get_euler().x, 0.6, "a knee comes up")
-	assert_gt(_bone_at(body, BodyParts.Bone.L_FOOT).y, 0.2, "that foot is tucked up off the ground")
+	_run(body, 0.12)
+	assert_lt(_pitch(body, b.L_FOOT), -0.3, "push-off points the toes")
+	assert_gt(_pitch(body, b.L_UPPER_ARM), 0.8, "the arms swing up")
+	body.vertical_speed = 0.0
+	_run(body, 0.15)
+	for thigh: int in [b.L_THIGH, b.R_THIGH]:
+		assert_gt(_pitch(body, thigh), 0.5, "both knees come up at the top")
+	assert_gt(_bone_at(body, b.L_FOOT).y, 0.15, "the feet are tucked off the ground")
 	body.vertical_speed = -FootMotor.JUMP_SPEED
-	_run(body, 0.3)
+	_run(body, 0.2)
+	assert_between(_pitch(body, b.L_THIGH), 0.1, 0.5, "the legs reach down for the ground")
+	assert_lt(_pitch(body, b.L_SHIN), -0.2, "with soft knees")
 	body.airborne = false
 	body.vertical_speed = 0.0
 	_run(body, 0.08)
-	assert_lt(_bone_at(body, BodyParts.Bone.PELVIS).y, standing_pelvis - 0.08, "the knees soak up the landing")
+	assert_lt(_bone_at(body, b.PELVIS).y, standing_pelvis - 0.08, "the knees soak up the landing")
 	assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "feet on the ground")
 	_run(body, BodyMesh.LAND_S + 0.3)
-	assert_almost_eq(_bone_at(body, BodyParts.Bone.PELVIS).y, standing_pelvis, 0.03, "stands tall again")
+	assert_almost_eq(_bone_at(body, b.PELVIS).y, standing_pelvis, 0.03, "stands tall again")
+
+
+func test_running_jump_is_a_stride() -> void:
+	var b := BodyParts.Bone
+	var body := _body()
+	body.set_speed(FootMotor.RUN_SPEED)
+	_run(body, 1.0)
+	body.airborne = true
+	body.vertical_speed = FootMotor.JUMP_SPEED
+	_run(body, 0.12)
+	assert_gt(_pitch(body, b.L_THIGH), 0.6, "the lead knee drives up")
+	assert_lt(_pitch(body, b.R_THIGH), -0.2, "the trailing leg pushes off behind")
+
+
+func test_jump_clears_about_half_a_metre() -> void:
+	var v := Vector3.ZERO
+	var y := 0.0
+	var top := 0.0
+	v = FootMotor.step(v, Vector3.ZERO, FootMotor.Gait.RUN, true, true, DT)
+	y += v.y * DT
+	while y > 0.0:
+		v = FootMotor.step(v, Vector3.ZERO, FootMotor.Gait.RUN, false, false, DT)
+		y += v.y * DT
+		top = maxf(top, y)
+	assert_between(top, 0.45, 0.7, "a person's jump, not a superhero's")
 
 
 func test_a_hop_off_a_kerb_keeps_walking() -> void:

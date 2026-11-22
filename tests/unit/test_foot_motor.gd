@@ -31,7 +31,7 @@ func test_sprint_faster_than_run() -> void:
 
 
 func test_jump_only_on_floor() -> void:
-	assert_almost_eq(FootMotor.step(Vector3.ZERO, Vector3.ZERO, FootMotor.Gait.RUN, true, true, DT).y, 6.0 - 19.6 * DT, 0.001)
+	assert_almost_eq(FootMotor.step(Vector3.ZERO, Vector3.ZERO, FootMotor.Gait.RUN, true, true, DT).y, FootMotor.JUMP_SPEED - FootMotor.GRAVITY * DT, 0.001)
 	assert_lt(FootMotor.step(Vector3.ZERO, Vector3.ZERO, FootMotor.Gait.RUN, false, true, DT).y, 0.0)
 
 

@@ -18,7 +18,8 @@ const PIVOT_ANGLE := 2.4
 ## Below this (m/s) a person steps off straight in the new direction.
 const PIVOT_SPEED := 1.0
 const AIR_CONTROL := 0.3
-const JUMP_SPEED := 6.0
+## Clears about 0.6 m and is in the air half a second: a fit person's jump, a little generous.
+const JUMP_SPEED := 4.8
 
 
 static func speed(gait: int) -> float:
