@@ -52,6 +52,8 @@ const ARM_SPREAD_WALK := 0.1
 const ARM_SPREAD_RUN := 0.2
 ## How fast the gait pose follows the speed: about a third of a second from walk to run.
 const GAIT_EASE := 3.5
+## How fast a body settles into or out of its stride when starting and stopping.
+const MOVING_EASE := 10.0
 ## Leaning into turns and speed changes: radians per m/s^2 of the body's own acceleration, the most
 ## it leans each way, and how fast the measured velocity and lean settle (per second).
 const LEAN_PER_ACCEL := 0.012
@@ -128,6 +130,8 @@ var _shown_speed := 0.0
 ## The speed that picks and blends the gait clips: slower than _shown_speed, since clips differ
 ## a lot (a walking elbow hangs, a running one bends past 90 degrees) and must morph, not snap.
 var _gait_speed := 0.0
+## How far into the gait (0 standing, 1 moving) the body is.
+var _moving_w := 0.0
 var _last_pos := Vector3.INF
 var _vel := Vector3.ZERO
 ## Eased acceleration in the body's own frame: x to the right, y forward.
@@ -550,6 +554,7 @@ func fall() -> void:
 	_speed = 0.0
 	_shown_speed = 0.0
 	_gait_speed = 0.0
+	_moving_w = 0.0
 
 
 ## Climbs back to its feet over GET_UP_S seconds; does nothing unless lying down.
@@ -599,7 +604,10 @@ func _process(delta: float) -> void:
 		var stride := lerpf(_gait_a.stride, _gait_b.stride, _gait_t) \
 			* clampf(sqrt(maxf(s, 0.05) / natural), STRIDE_STRETCH_MIN, STRIDE_STRETCH_MAX)
 		_phase = fmod(_phase + TAU * s / stride * delta, TAU)
-	var moving := smoothstep(0.05, 0.9, s)
+	# Eased on its own: the speed's first eased step is its largest, and starting from a stand
+	# swung the arms from the idle pose into the stride in a single frame.
+	_moving_w = _ease(_moving_w, smoothstep(0.05, 0.9, s), MOVING_EASE, delta)
+	var moving := _moving_w
 	# A foot strikes at phase 0 and PI (see _add_gait); none while in the air.
 	if moving > 0.5 and _air_w < 0.5 and (_phase < was or (was < PI and _phase >= PI)):
 		Sfx.footstep(global_position, step_db + lerpf(-2.0, 2.0, run))
