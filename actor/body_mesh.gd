@@ -150,6 +150,9 @@ var _down_clip: Dictionary = {}
 var _down_t := 0.0
 var _down_from: Array[Vector3] = []
 
+## Ready-made people a game opted into (see use_people); empty means the built-in bodies.
+static var _people: Array[PackedScene] = []
+
 
 ## Each trait has its own hash so outfits, faces and builds do not repeat together.
 static func _roll(seed: int, what: String, sides: int) -> int:
@@ -193,7 +196,17 @@ static func idle_for(seed: int) -> Idle:
 	return posmod(hash(["idle", seed]), Idle.size()) as Idle
 
 
+## From now on build() picks one of `scenes` by seed instead of assembling a body. Each is a
+## person made by tools/people/make_person.py: a Skeleton3D with the engine's 17 bones at
+## identity rest rotations, standing in the rest pose, with its meshes skinned to it.
+## An empty array switches back to the built-in bodies.
+static func use_people(scenes: Array[PackedScene]) -> void:
+	_people = scenes
+
+
 static func build(seed: int) -> BodyMesh:
+	if not _people.is_empty():
+		return _from_person(_people[posmod(seed, _people.size())], seed)
 	var female := is_female(seed)
 	var outfit := outfit_for(seed)
 	var top: Material
@@ -263,16 +276,45 @@ static func _hair_colour(seed: int, age: int) -> Color:
 
 
 static func _assemble(seed: int, female: bool, build: BodyParts.Build, outfit: StringName, top: Material, legs: Material, shoes: Material) -> BodyMesh:
-	var body := BodyMesh.new()
-	body.name = "BodyMesh"
-	body.skeleton = BodyParts.skeleton()
-	body.add_child(body.skeleton)
+	var body := _on_skeleton(BodyParts.skeleton(), seed)
 	var mi := body._add_skinned("Body", BodyParts.body(female, build, outfit), null)
 	mi.set_surface_override_material(BodyParts.Surface.TOP, top)
 	mi.set_surface_override_material(BodyParts.Surface.LEGS, legs)
 	mi.set_surface_override_material(BodyParts.Surface.SHOES, shoes)
 	body.set_meta("female", female)
 	body.set_meta("build", build)
+	return body
+
+
+## A body wearing a ready-made person's skeleton and meshes (see use_people).
+static func _from_person(scene: PackedScene, seed: int) -> BodyMesh:
+	var person := scene.instantiate()
+	var found := person.find_children("*", "Skeleton3D", true, false)
+	if found.size() != 1:
+		person.free()
+		push_error("BodyMesh: %s has %d skeletons, expected one" % [scene.resource_path, found.size()])
+		return null
+	var sk: Skeleton3D = found[0]
+	for i in BodyParts.BONE_NAMES.size():
+		if sk.find_bone(BodyParts.BONE_NAMES[i]) != i:
+			person.free()
+			push_error("BodyMesh: %s bone %d is not %s; make it with tools/people/make_person.py" % [scene.resource_path, i, BodyParts.BONE_NAMES[i]])
+			return null
+	sk.get_parent().remove_child(sk)
+	person.free()
+	sk.name = "Skeleton"
+	sk.reset_bone_poses()
+	var body := _on_skeleton(sk, seed)
+	body.set_meta("person", scene.resource_path)
+	return body
+
+
+## A new body on `sk`, with the right-hand mount and its idle clock set from `seed`.
+static func _on_skeleton(sk: Skeleton3D, seed: int) -> BodyMesh:
+	var body := BodyMesh.new()
+	body.name = "BodyMesh"
+	body.skeleton = sk
+	body.add_child(sk)
 	body._hand = BoneAttachment3D.new()
 	body._hand.name = "RightHand"
 	body._hand.bone_name = BodyParts.BONE_NAMES[B.R_HAND]
@@ -870,7 +912,7 @@ func _animate_down(delta: float) -> void:
 	var pitch := BodyClips.sample_body(_down_clip, _down_t, _down_from, _rot)
 	for bone in _rot.size():
 		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
-	skeleton.set_bone_pose_position(B.PELVIS, BodyParts.rest_origin(B.PELVIS))
+	skeleton.set_bone_pose_position(B.PELVIS, skeleton.get_bone_rest(B.PELVIS).origin)
 	_place_tipped(pitch)
 	if _getting_up and _down_t >= length:
 		rise()
@@ -894,7 +936,7 @@ func _place_tipped(pitch: float) -> void:
 ## Drops (or lifts) the pelvis so the lowest heel or toe sits on y = 0; `w` below 1
 ## leaves the pelvis partway up, as when the feet are off the ground.
 func _ground(w: float) -> void:
-	var rest := BodyParts.rest_origin(B.PELVIS)
+	var rest := skeleton.get_bone_rest(B.PELVIS).origin
 	skeleton.set_bone_pose_position(B.PELVIS, rest)
 	if w <= 0.0:
 		return
