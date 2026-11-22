@@ -692,6 +692,19 @@ func test_hands_in_pockets_rest_at_the_hips_not_in_front_of_the_crotch() -> void
 		assert_between(at.y, 0.85, 1.05, "%s wrist at pocket height" % BodyParts.BONE_NAMES[hand])
 
 
+func test_idle_hands_hang_beside_the_thighs_not_out_in_front() -> void:
+	var body := _body()
+	body.set_idle(BodyMesh.Idle.PLAIN)
+	for i in 8:
+		_run(body, 0.5)
+		for side: Array in [[BodyParts.Bone.L_HAND, BodyParts.Bone.L_THIGH], [BodyParts.Bone.R_HAND, BodyParts.Bone.R_THIGH]]:
+			var hand := _bone_at(body, side[0])
+			var hip := _bone_at(body, side[1])
+			# The old pose held the wrists 10-13 cm in front of the hip joints, as if carrying something.
+			assert_gt(hand.z - hip.z, -0.06, "%s wrist beside the thigh" % BodyParts.BONE_NAMES[side[0]])
+			assert_gt(absf(hand.x), absf(hip.x) + 0.05, "%s hand clear of the hip" % BodyParts.BONE_NAMES[side[0]])
+
+
 func test_starting_to_run_from_a_stand_eases_the_arms_into_the_stride() -> void:
 	var body := _body()
 	_run(body, 1.5)
