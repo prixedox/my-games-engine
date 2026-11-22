@@ -1,0 +1,36 @@
+class_name TexCache
+extends RefCounted
+## Generates each (kind, seed) texture once; meshes share the result.
+
+static var _textures: Dictionary = {}
+static var _generated := 0
+
+
+static func texture(kind: StringName, seed: int) -> ImageTexture:
+	var key := "%s:%d" % [kind, seed]
+	if not _textures.has(key):
+		var img := TexGen.make(kind, seed)
+		if img == null:
+			return null
+		_textures[key] = ImageTexture.create_from_image(img)
+		_generated += 1
+	return _textures[key]
+
+
+static func material(kind: StringName, seed: int, uv_scale: Vector3 = Vector3.ONE) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = texture(kind, seed)
+	mat.uv1_scale = uv_scale
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return mat
+
+
+static func generated_count() -> int:
+	return _generated
+
+
+static func clear() -> void:
+	_textures.clear()
+	_generated = 0
