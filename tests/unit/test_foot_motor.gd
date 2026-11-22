@@ -59,10 +59,11 @@ func test_turn_is_an_arc_that_keeps_speed() -> void:
 func test_reversal_brakes_then_pivots_without_spinning_at_speed() -> void:
 	var v := Vector3(0, 0, -4.6)
 	for i in 60:
+		var before := v
 		v = FootMotor.planar(v, Vector3.BACK, 4.6, 1.0, DT)
-		if v.z > 0.0:
-			assert_lt(v.length(), 4.6, "never flips round still at full speed")
-		elif v.length() >= FootMotor.PIVOT_SPEED:
+		if before.z < 0.0 and v.z >= 0.0:
+			assert_lt(before.length(), FootMotor.PIVOT_SPEED, "flips round only once nearly stopped")
+		elif v.z < 0.0 and v.length() >= FootMotor.PIVOT_SPEED:
 			assert_almost_eq(v.normalized().dot(Vector3.FORWARD), 1.0, 0.001, "keeps its heading while braking")
 	assert_gt(v.z, 4.0, "running the other way within a second")
 
