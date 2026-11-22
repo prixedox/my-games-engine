@@ -54,6 +54,9 @@ const ARM_SPREAD_RUN := 0.2
 const GAIT_EASE := 3.5
 ## How fast a body settles into or out of its stride when starting and stopping.
 const MOVING_EASE := 10.0
+## Gravity on the body between footfalls of a running stride, m/s2: 1.5 g keeps the flight
+## low (a sole clears the floor by about 6 cm at a run) yet smooth.
+const STRIDE_GRAVITY := 14.7
 ## Leaning into turns and speed changes: radians per m/s^2 of the body's own acceleration, the most
 ## it leans each way, and how fast the measured velocity and lean settle (per second).
 const LEAN_PER_ACCEL := 0.012
@@ -132,6 +135,11 @@ var _shown_speed := 0.0
 var _gait_speed := 0.0
 ## How far into the gait (0 standing, 1 moving) the body is.
 var _moving_w := 0.0
+## The pelvis's lift above its rest height and its rate (see _ground), and the lift that kept
+## the lowest sole on the floor last frame.
+var _lift := 0.0
+var _lift_rate := 0.0
+var _lift_prev_needed := 0.0
 var _last_pos := Vector3.INF
 var _vel := Vector3.ZERO
 ## Eased acceleration in the body's own frame: x to the right, y forward.
@@ -630,7 +638,7 @@ func _process(delta: float) -> void:
 		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
 	_steady_head(HEAD_STEADY * moving * (1.0 - _aim_w) * (1.0 - _air_w))
 	# Once landed the soles are on the floor, even while the air pose is still fading out.
-	_ground(1.0 - _air_w if airborne else 1.0)
+	_ground(1.0 - _air_w if airborne else 1.0, delta)
 
 
 ## Measures this body's own velocity and acceleration, so whoever moves it (a player, a
@@ -1062,15 +1070,34 @@ func _place_tipped(pitch: float) -> void:
 
 ## Drops (or lifts) the pelvis so the lowest heel or toe sits on y = 0; `w` below 1
 ## leaves the pelvis partway up, as when the feet are off the ground.
-func _ground(w: float) -> void:
+func _ground(w: float, delta: float) -> void:
 	var rest := skeleton.get_bone_rest(B.PELVIS).origin
 	skeleton.set_bone_pose_position(B.PELVIS, rest)
 	if w <= 0.0:
+		_lift_rate = 0.0
+		_lift = 0.0
 		return
 	var lowest := INF
 	for foot in FEET:
 		var pose := skeleton.get_bone_global_pose(foot)
 		for p in SOLE:
 			lowest = minf(lowest, (pose * p).y)
-	skeleton.set_bone_pose_position(B.PELVIS, rest + Vector3(0, -lowest * w, 0))
+	var needed := -lowest * w
+	# A sole may never sink into the floor, so the pelvis rises at once when one would. When
+	# the lowest sole falls away (both feet off the ground in a running stride), the body
+	# flies on under gravity instead of dropping with it: pinning the lowest foot to the floor
+	# every frame turned each foot-to-foot handover into a jolt.
+	# A walk always has a foot down; only a run has a flight phase.
+	var flight := smoothstep(GAIT_JOG_SPEED, GAIT_RUN_SPEED, _gait_speed)
+	_lift_rate -= STRIDE_GRAVITY * delta
+	_lift += _lift_rate * delta
+	if _lift <= needed:
+		# Leaving the floor at the rate the stance leg was lifting the body carries it into
+		# the flight.
+		_lift_rate = (needed - _lift_prev_needed) / delta if delta > 0.0 else 0.0
+		_lift = needed
+	_lift_prev_needed = needed
+	# Gravity alone drops the body slower than a walker's heel-to-toe roll does, which left a
+	# walk floating; so a walk keeps the plain contact height.
+	skeleton.set_bone_pose_position(B.PELVIS, rest + Vector3(0, lerpf(needed, _lift, flight), 0))
 

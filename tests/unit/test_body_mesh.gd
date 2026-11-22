@@ -82,13 +82,38 @@ func test_body_mesh_is_skinned_to_the_skeleton() -> void:
 	assert_eq(mesh.skin.get_bind_count(), BodyParts.BONE_NAMES.size())
 
 
-func test_a_sole_stays_on_the_ground_walking_and_running() -> void:
-	for speed: float in [0.0, FootMotor.WALK_SPEED, FootMotor.RUN_SPEED]:
+func test_a_sole_stays_on_the_ground_standing_and_walking() -> void:
+	for speed: float in [0.0, FootMotor.WALK_SPEED]:
 		var body := _body()
 		body.set_speed(speed)
 		for i in 120:
 			body._process(DT)
 			assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "speed %.1f frame %d" % [speed, i])
+
+
+## A run has a flight phase: between footfalls both feet leave the floor and the body flies on
+## rather than being pinned to the lowest foot, which jolted it at every handover.
+func test_a_runner_lands_every_stride_flies_between_and_never_sinks() -> void:
+	for speed: float in [FootMotor.RUN_SPEED, FootMotor.SPRINT_SPEED]:
+		var body := _body()
+		body.set_speed(speed)
+		_run(body, 2.0)
+		var highest := 0.0
+		var landings := 0
+		var was_down := false
+		for i in 120:
+			body._process(DT)
+			var sole := _lowest_sole(body)
+			assert_gt(sole, -0.01, "speed %.1f frame %d: no sole sinks into the floor" % [speed, i])
+			highest = maxf(highest, sole)
+			var down := sole < 0.01
+			if down and not was_down:
+				landings += 1
+			was_down = down
+		# 2 s at a run is about five steps.
+		assert_gt(landings, 3, "speed %.1f: lands step after step" % speed)
+		assert_between(highest, 0.02, 0.12, "speed %.1f: flies, but not floats" % speed)
+		body.free()
 
 
 func test_knees_bend_in_the_swing_and_more_when_running() -> void:
@@ -528,7 +553,7 @@ func test_a_game_can_swap_in_ready_made_people() -> void:
 	BodyMesh.use_people([])
 	assert_not_null(body.skeleton.get_node_or_null("Suit"), "the person's mesh rides its skeleton")
 	assert_eq(body.right_hand().get_parent(), body.skeleton, "the hand mount is on the person's skeleton")
-	body.set_speed(FootMotor.RUN_SPEED)
+	body.set_speed(FootMotor.WALK_SPEED)
 	_run(body, 1.0)
 	assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "taller hips still put a sole on the ground")
 	assert_false(_body(5).has_meta("person"), "an empty list brings back the built-in bodies")
