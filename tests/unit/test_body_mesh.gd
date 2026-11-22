@@ -638,3 +638,18 @@ func test_arms_swing_through_a_jump_and_its_landing_without_jumping_between_pose
 		# Snapping between poses turned the upper arm over 1 rad in one frame on landing.
 		assert_lt(worst, 0.2, "speed %.1f: largest upper-arm turn in one frame" % speed)
 		body.free()
+
+
+func test_running_hands_pump_beside_the_body_not_across_it() -> void:
+	for speed: float in [FootMotor.WALK_SPEED, FootMotor.RUN_SPEED, FootMotor.SPRINT_SPEED]:
+		var body := _body()
+		body.set_speed(speed)
+		_run(body, 2.0)
+		var closest := INF
+		for i in 60:
+			body._process(DT)
+			for hand: int in [BodyParts.Bone.L_HAND, BodyParts.Bone.R_HAND]:
+				closest = minf(closest, absf(_bone_at(body, hand).x))
+		# The captured runner's wrists came within 5 cm of the midline, through a real torso.
+		assert_gt(closest, 0.12, "speed %.1f: wrists stay off the midline" % speed)
+		body.free()
