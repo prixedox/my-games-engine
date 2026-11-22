@@ -35,8 +35,8 @@ const CAP := Color("3c4436")
 const CIGARETTE := Color("e8e4d8")
 const EMBER := Color("ff6a1a")
 ## One stride is two steps; it lengthens as the gait turns into a run.
-const WALK_STRIDE := 1.6
-const RUN_STRIDE := 3.0
+const WALK_STRIDE := 1.2
+const RUN_STRIDE := 2.4
 ## How fast the shown speed follows the real one, per second; hides start and stop pops.
 const SPEED_EASE := 8.0
 ## Leaning into turns and speed changes: radians per m/s^2 of the body's own acceleration, the most
@@ -632,11 +632,14 @@ func _add_gait(w: float, run: float) -> void:
 	for side in 2:
 		var sign := -1.0 if side == 0 else 1.0
 		var p := _phase if side == 0 else _phase + PI
-		var hip := lerpf(0.42, 0.7, run) * cos(p) + 0.22 * run
-		var knee := -(lerpf(1.05, 1.95, run) * _wave(p, lerpf(1.3, 1.22, run) * PI, lerpf(0.5, 0.6, run) * PI)
-			+ lerpf(0.18, 0.55, run) * _wave(p, 0.2 * PI, 0.3 * PI))
-		# The sole's angle to the ground: heel strike toes up, push-off toes down.
-		var sole := lerpf(0.3, 0.05, run) * _wave(p, 0.0, 0.25 * PI) - lerpf(0.55, 0.8, run) * _wave(p, 0.85 * PI, 0.25 * PI)
+		# The thigh swings back a little before the heel lands (leg retraction), so the foot lands
+		# nearer under the body and the hips don't drop into a lunge every step.
+		var hip := lerpf(0.36, 0.5, run) * cos(p + lerpf(0.1, 0.25, run) * PI) + 0.15 * run
+		var knee := -(lerpf(0.85, 1.5, run) * _wave(p, lerpf(1.3, 1.22, run) * PI, lerpf(0.5, 0.6, run) * PI)
+			+ lerpf(0.15, 0.5, run) * _wave(p, 0.45 * PI, 0.45 * PI))
+		# The sole's angle to the ground: heel strike toes up, push-off toes down. The push-off peaks
+		# as the other heel lands; earlier, the grounded body rides up onto one tiptoe and bounces.
+		var sole := lerpf(0.3, 0.05, run) * _wave(p, 0.0, 0.25 * PI) - lerpf(0.35, 0.45, run) * _wave(p, 1.0 * PI, 0.2 * PI)
 		_rot[LEGS[side][0]] += Vector3(hip, 0, 0) * w
 		_rot[LEGS[side][1]] += Vector3(knee, 0, 0) * w
 		_rot[LEGS[side][2]] += Vector3(sole - hip - knee, 0, 0) * w

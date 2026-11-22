@@ -409,3 +409,24 @@ func test_a_teleport_does_not_throw_the_body_over() -> void:
 	_drive(body, func(_t: float) -> Vector3: return Vector3.ZERO, 0.2)
 	_drive(body, func(_t: float) -> Vector3: return Vector3(500, 0, 0), 0.2)
 	assert_almost_eq(body._lean_accel.length(), 0.0, 0.001)
+
+
+## How far the hips rise and fall over a few strides at a steady `speed`.
+func _hip_bob(speed: float) -> float:
+	var body := _body(3)
+	body.set_speed(speed)
+	var lo := INF
+	var hi := -INF
+	for i in 240:
+		body._process(DT)
+		if i > 90:
+			var y := body.skeleton.get_bone_global_pose(BodyParts.Bone.PELVIS).origin.y * body.skeleton.scale.y
+			lo = minf(lo, y)
+			hi = maxf(hi, y)
+	return hi - lo
+
+
+func test_hips_stay_level_instead_of_bouncing() -> void:
+	# A real walk bobs about 4-5 cm and a jog 8-10 cm; the old gait bounced 9 and 32.
+	assert_lt(_hip_bob(1.6), 0.06, "walk")
+	assert_lt(_hip_bob(FootMotor.RUN_SPEED), 0.16, "run")
