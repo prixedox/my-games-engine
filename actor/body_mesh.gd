@@ -140,6 +140,11 @@ var _jumped := false
 ## How much of a running leap (vs a standing hop) this jump is, fixed at take-off: in the air
 ## the player reports no ground speed.
 var _jump_run_w := 0.0
+## The leap leads with the right leg (the stride poses are written leading with the left).
+var _jump_mirror := false
+## Seconds into a crouch before a standing jump, or -1; and how long it lasts.
+var _wind_t := -1.0
+var _wind_s := 0.0
 var _drop_speed := 0.0
 var _land_t := LAND_S
 var _land_depth := 0.0
@@ -586,6 +591,7 @@ func _process(delta: float) -> void:
 	_add_lean(1.0 - _air_w)
 	_panic_w = _ease(_panic_w, 1.0 if panic else 0.0, 4.0, delta)
 	_add_panic(_panic_w * moving)
+	_add_wind_up(delta)
 	_add_air(delta)
 	_add_landing(delta)
 	_add_look(delta)
@@ -777,12 +783,17 @@ func _add_air(delta: float) -> void:
 		if _air_s == 0.0:
 			_jumped = vertical_speed > TAKE_OFF_SPEED
 			_jump_run_w = smoothstep(1.0, 3.0, _shown_speed)
+			# The knee already swinging forward drives on to lead; the planted leg pushes off.
+			_jump_mirror = _rot[B.R_THIGH].x > _rot[B.L_THIGH].x
 		_air_s += delta
 		_drop_speed = maxf(-vertical_speed, 0.0)
 	else:
 		if _air_s > AIR_DELAY:
 			_land_t = 0.0
 			_land_depth = clampf(_drop_speed / FootMotor.JUMP_SPEED, 0.35, 1.0)
+			if _jumped:
+				# A leap lands on the lead heel and runs on; only a hop sinks into the knees.
+				_land_depth *= lerpf(1.0, 0.45, _jump_run_w)
 		_air_s = 0.0
 	var aloft := airborne and (_air_s > AIR_DELAY or vertical_speed > TAKE_OFF_SPEED)
 	_air_w = _ease(_air_w, 1.0 if aloft else 0.0, 14.0 if airborne else 30.0, delta)
@@ -806,9 +817,37 @@ func _add_jump_pose() -> void:
 	for bone: int in BodyClips.JUMP_STAND_TUCK:
 		var stand: Vector3 = BodyClips.JUMP_STAND_TUCK[bone].lerp(BodyClips.JUMP_STAND_PUSH[bone], push) \
 			.lerp(BodyClips.JUMP_STAND_REACH[bone], reach)
-		var stride: Vector3 = BodyClips.JUMP_RUN_TUCK[bone].lerp(BodyClips.JUMP_RUN_PUSH[bone], push) \
-			.lerp(BodyClips.JUMP_RUN_REACH[bone], reach)
+		var side := BodyClips.twin(bone) if _jump_mirror else bone
+		var stride: Vector3 = BodyClips.JUMP_RUN_TUCK[side].lerp(BodyClips.JUMP_RUN_PUSH[side], push) \
+			.lerp(BodyClips.JUMP_RUN_REACH[side], reach)
+		if _jump_mirror:
+			stride = Vector3(stride.x, -stride.y, -stride.z)
 		_rot[bone] = _rot[bone].lerp(stand.lerp(stride, run), _air_w)
+
+
+## Crouches over `seconds` (arms swinging back) to spring from: the player holds a standing
+## jump that long. The crouch gives way to the push-off once the body leaves the ground.
+func wind_up(seconds: float) -> void:
+	_wind_t = 0.0
+	_wind_s = seconds
+
+
+func _add_wind_up(delta: float) -> void:
+	if _wind_t < 0.0:
+		return
+	# Whoever asked never jumped (knocked down, or the ground went): stand back up.
+	if airborne or _wind_t > _wind_s + 0.2:
+		_wind_t = -1.0
+		return
+	_wind_t += delta
+	var e := smoothstep(0.0, _wind_s, _wind_t)
+	for side in 2:
+		_rot[LEGS[side][0]] += Vector3(0.75, 0, 0) * e
+		_rot[LEGS[side][1]] += Vector3(-1.3, 0, 0) * e
+		_rot[LEGS[side][2]] += Vector3(0.55, 0, 0) * e
+		_rot[ARMS[side][0]] += Vector3(-0.7, 0, 0) * e
+		_rot[ARMS[side][1]] += Vector3(0.3, 0, 0) * e
+	_rot[B.SPINE] += Vector3(-0.35, 0, 0) * e
 
 
 ## The knees soak up a landing, deeper the faster the fall.

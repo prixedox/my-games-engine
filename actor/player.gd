@@ -10,6 +10,10 @@ const RADIUS := 0.35
 ## under floor_max_angle); anything taller up to this needs an explicit lift.
 const STEP_HEIGHT := 0.35
 const TURN_RATE := 12.0
+## A standing jump crouches this long before leaving the ground, so it reads as a spring.
+const JUMP_WIND_UP_S := 0.12
+## At or above this ground speed (m/s) a jump leaves at once, off the running stride.
+const JUMP_RUNNING_SPEED := 1.0
 ## The player's look; a car seats a body built from it while the player drives.
 const BODY_SEED := 0
 ## Lying in the road after diving out of a moving car, before getting up.
@@ -25,6 +29,8 @@ var _body: BodyMesh
 var _shape: CollisionShape3D
 ## Seconds left on the ground and then getting up after a tumble; no control meanwhile.
 var _tumble_s := 0.0
+## Seconds left of the crouch before a standing jump leaves the ground, or -1.
+var _wind_up_s := -1.0
 
 
 func _init() -> void:
@@ -177,7 +183,19 @@ func _physics_process(delta: float) -> void:
 		gait = FootMotor.Gait.SPRINT
 	elif _input_enabled and Input.is_action_pressed("walk"):
 		gait = FootMotor.Gait.WALK
-	var jump := _input_enabled and not is_tumbling() and Input.is_action_just_pressed("jump")
+	var jump := false
+	if _input_enabled and not is_tumbling() and is_on_floor() and _wind_up_s < 0.0 \
+			and Input.is_action_just_pressed("jump"):
+		# From a run the stride is the wind-up; from standing, crouch first.
+		if Vector2(velocity.x, velocity.z).length() >= JUMP_RUNNING_SPEED:
+			jump = true
+		else:
+			_wind_up_s = JUMP_WIND_UP_S
+			_body.wind_up(JUMP_WIND_UP_S)
+	elif _wind_up_s >= 0.0:
+		_wind_up_s -= delta
+		if _wind_up_s < 0.0:
+			jump = not is_tumbling() and is_on_floor()
 	velocity = FootMotor.step(velocity, wish, gait, is_on_floor(), jump, delta)
 	StepUp.apply(self, delta, RADIUS, STEP_HEIGHT)
 	move_and_slide()
