@@ -34,9 +34,15 @@ const PUMPS: Array[Color] = [Color("4a1a20"), Color("1e1a1a"), Color("5a4030")]
 const CAP := Color("3c4436")
 const CIGARETTE := Color("e8e4d8")
 const EMBER := Color("ff6a1a")
-## One stride is two steps; it lengthens as the gait turns into a run.
-const WALK_STRIDE := 1.2
-const RUN_STRIDE := 2.4
+## Speeds (m/s) where the gait is all walk clip, all jog clip and all run clip; between
+## them the clips blend.
+const GAIT_WALK_SPEED := FootMotor.WALK_SPEED
+const GAIT_JOG_SPEED := 3.0
+const GAIT_RUN_SPEED := FootMotor.RUN_SPEED
+## A clip played faster than it was captured also lengthens its stride a little (square
+## root of the speed ratio, within these bounds), as people do, instead of only stepping faster.
+const STRIDE_STRETCH_MIN := 0.8
+const STRIDE_STRETCH_MAX := 1.3
 ## How fast the shown speed follows the real one, per second; hides start and stop pops.
 const SPEED_EASE := 8.0
 ## Leaning into turns and speed changes: radians per m/s^2 of the body's own acceleration, the most
@@ -47,6 +53,8 @@ const LEAN_BACK_MAX := 0.12
 const LEAN_EASE := 8.0
 ## A jump in position faster than this (m/s) is a teleport, not movement.
 const LEAN_TELEPORT_SPEED := 30.0
+## How much of the motion's head tilt and nod is taken back while moving (1 = held level).
+const HEAD_STEADY := 0.85
 ## How fast the arms come up to aim and drop again, per second.
 const AIM_EASE := 18.0
 ## A hop off a kerb is shorter than this and keeps the gait going.
@@ -111,6 +119,9 @@ var _vel := Vector3.ZERO
 ## Eased acceleration in the body's own frame: x to the right, y forward.
 var _lean_accel := Vector2.ZERO
 var _phase := 0.0
+var _gait_a: GaitClip
+var _gait_b: GaitClip
+var _gait_t := 0.0
 var _time := 0.0
 var _seed := 0
 var _idle := Idle.PLAIN
@@ -510,7 +521,12 @@ func _process(delta: float) -> void:
 	var s := _shown_speed
 	var run := clampf((s - FootMotor.WALK_SPEED) / (FootMotor.RUN_SPEED - FootMotor.WALK_SPEED), 0.0, 1.0)
 	var was := _phase
-	_phase = fmod(_phase + TAU * s / lerpf(WALK_STRIDE, RUN_STRIDE, run) * delta, TAU)
+	_pick_gait(s)
+	if _gait_a != null:
+		var natural := lerpf(_gait_a.speed, _gait_b.speed, _gait_t)
+		var stride := lerpf(_gait_a.stride, _gait_b.stride, _gait_t) \
+			* clampf(sqrt(maxf(s, 0.05) / natural), STRIDE_STRETCH_MIN, STRIDE_STRETCH_MAX)
+		_phase = fmod(_phase + TAU * s / stride * delta, TAU)
 	var moving := smoothstep(0.05, 0.9, s)
 	# A foot strikes at phase 0 and PI (see _add_gait); none while in the air.
 	if moving > 0.5 and _air_w < 0.5 and (_phase < was or (was < PI and _phase >= PI)):
@@ -518,7 +534,7 @@ func _process(delta: float) -> void:
 	_rot.fill(Vector3.ZERO)
 	_add_idle(1.0 - moving)
 	_add_habit(1.0 - run)
-	_add_gait(moving, run)
+	_add_gait(moving)
 	_add_lean(1.0 - _air_w)
 	_panic_w = _ease(_panic_w, 1.0 if panic else 0.0, 4.0, delta)
 	_add_panic(_panic_w * moving)
@@ -531,6 +547,7 @@ func _process(delta: float) -> void:
 	_add_flinch(delta)
 	for bone in _rot.size():
 		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
+	_steady_head(HEAD_STEADY * moving * (1.0 - _aim_w) * (1.0 - _air_w))
 	_ground(1.0 - _air_w)
 
 
@@ -560,6 +577,21 @@ func _add_lean(w: float) -> void:
 	_rot[B.SPINE] += Vector3(pitch * 0.5, 0, roll * 0.3)
 	_rot[B.CHEST] += Vector3(pitch * 0.5, 0, roll * 0.3)
 	_rot[B.NECK] += Vector3(-pitch * 0.4, 0, -roll * 0.4)
+
+
+## People keep their eyes level on the move: turns the head back toward upright by `w` (0..1)
+## against the tilt and nod the body's motion gives it. Turning to look stays free.
+func _steady_head(w: float) -> void:
+	if w <= 0.0:
+		return
+	var parent := skeleton.get_bone_global_pose(B.NECK).basis.orthonormalized()
+	var local := skeleton.get_bone_pose_rotation(B.HEAD)
+	var up := (parent * Basis(local)).y
+	var axis := up.cross(Vector3.UP)
+	if axis.length() < 1e-5:
+		return
+	var level := Basis(axis.normalized(), up.angle_to(Vector3.UP) * w)
+	skeleton.set_bone_pose_rotation(B.HEAD, (parent.inverse() * level * parent * Basis(local)).get_rotation_quaternion())
 
 
 static func _ease(from: float, to: float, rate: float, delta: float) -> float:
@@ -617,37 +649,33 @@ func _blend_arms(pose: Dictionary, w: float) -> void:
 
 
 
-## Walk and run share one cycle; `run` (0..1) deepens the knees, pumps the elbows
-## and leans the body in. The left foot strikes at phase 0, the right at PI.
-func _add_gait(w: float, run: float) -> void:
-	if w <= 0.0:
+## Motion-captured walk, jog and run (GaitClip), blended by speed. The left heel lands at
+## phase 0, the right about PI.
+func _add_gait(w: float) -> void:
+	if w <= 0.0 or _gait_a == null:
 		return
-	var lean := lerpf(0.06, 0.28, run)
-	var twist := lerpf(0.12, 0.16, run) * cos(_phase)
-	_rot[B.PELVIS] += Vector3(0, -twist, 0.05 * sin(2.0 * _phase) * (1.0 - run)) * w
-	_rot[B.SPINE] += Vector3(-lean * 0.5, twist * 0.9, 0) * w
-	_rot[B.CHEST] += Vector3(-lean * 0.5, twist * 1.1, 0) * w
-	_rot[B.NECK] += Vector3(lean * 0.6, -twist * 0.6, 0) * w
-	_rot[B.HEAD] += Vector3(lean * 0.3, -twist * 0.4, 0) * w
-	for side in 2:
-		var sign := -1.0 if side == 0 else 1.0
-		var p := _phase if side == 0 else _phase + PI
-		# The thigh swings back a little before the heel lands (leg retraction), so the foot lands
-		# nearer under the body and the hips don't drop into a lunge every step.
-		var hip := lerpf(0.36, 0.5, run) * cos(p + lerpf(0.1, 0.25, run) * PI) + 0.15 * run
-		var knee := -(lerpf(0.85, 1.5, run) * _wave(p, lerpf(1.3, 1.22, run) * PI, lerpf(0.5, 0.6, run) * PI)
-			+ lerpf(0.15, 0.5, run) * _wave(p, 0.45 * PI, 0.45 * PI))
-		# The sole's angle to the ground: heel strike toes up, push-off toes down. The push-off peaks
-		# as the other heel lands; earlier, the grounded body rides up onto one tiptoe and bounces.
-		var sole := lerpf(0.3, 0.05, run) * _wave(p, 0.0, 0.25 * PI) - lerpf(0.35, 0.45, run) * _wave(p, 1.0 * PI, 0.2 * PI)
-		_rot[LEGS[side][0]] += Vector3(hip, 0, 0) * w
-		_rot[LEGS[side][1]] += Vector3(knee, 0, 0) * w
-		_rot[LEGS[side][2]] += Vector3(sole - hip - knee, 0, 0) * w
-		# Each arm swings with the opposite leg.
-		var swing := -lerpf(0.38, 0.75, run) * cos(p)
-		var elbow := lerpf(0.25, 1.45, run) + lerpf(0.25, 0.35, run) * maxf(swing, 0.0) / 0.75
-		_rot[ARMS[side][0]] += Vector3(swing - 0.05, 0, sign * lerpf(0.08, 0.14, run)) * w
-		_rot[ARMS[side][1]] += Vector3(elbow, 0, 0) * w
+	var cycle := _phase / TAU
+	for bone in B.size():
+		var q := _gait_a.sample(bone, cycle).slerp(_gait_b.sample(bone, cycle), _gait_t)
+		_rot[bone] += q.get_euler() * w
+
+
+## The two clips to blend at speed `s` and how far toward the second.
+func _pick_gait(s: float) -> void:
+	var walk := GaitClip.get_clip(GaitClip.WALK)
+	var jog := GaitClip.get_clip(GaitClip.JOG)
+	var run := GaitClip.get_clip(GaitClip.RUN)
+	if walk == null or jog == null or run == null:
+		_gait_a = null
+		return
+	if s < GAIT_JOG_SPEED:
+		_gait_a = walk
+		_gait_b = jog
+		_gait_t = smoothstep(GAIT_WALK_SPEED, GAIT_JOG_SPEED, s)
+	else:
+		_gait_a = jog
+		_gait_b = run
+		_gait_t = smoothstep(GAIT_JOG_SPEED, GAIT_RUN_SPEED, s)
 
 
 ## Running scared: odd seeds clutch their head, even ones throw their arms about.
@@ -870,10 +898,3 @@ func _ground(w: float) -> void:
 			lowest = minf(lowest, (pose * p).y)
 	skeleton.set_bone_pose_position(B.PELVIS, rest + Vector3(0, -lowest * w, 0))
 
-
-## 1 at `centre`, easing to 0 at `centre` +- `width`, wrapping around the cycle.
-static func _wave(p: float, centre: float, width: float) -> float:
-	var d := absf(wrapf(p - centre, -PI, PI))
-	if d >= width:
-		return 0.0
-	return 0.5 + 0.5 * cos(PI * d / width)

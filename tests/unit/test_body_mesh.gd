@@ -430,3 +430,22 @@ func test_hips_stay_level_instead_of_bouncing() -> void:
 	# A real walk bobs about 4-5 cm and a jog 8-10 cm; the old gait bounced 9 and 32.
 	assert_lt(_hip_bob(1.6), 0.06, "walk")
 	assert_lt(_hip_bob(FootMotor.RUN_SPEED), 0.16, "run")
+
+
+func test_gait_clips_load_with_human_strides() -> void:
+	for path: String in [GaitClip.WALK, GaitClip.JOG, GaitClip.RUN]:
+		var clip := GaitClip.get_clip(path)
+		assert_not_null(clip, path)
+		assert_between(clip.stride, 1.0, 3.0, "%s stride" % path)
+		assert_between(clip.speed, 0.8, 5.0, "%s speed" % path)
+
+
+func test_head_stays_level_while_running() -> void:
+	var body := _body(0)
+	body.set_speed(FootMotor.RUN_SPEED)
+	var worst := 0.0
+	for i in 180:
+		body._process(DT)
+		if i > 60:
+			worst = maxf(worst, body.skeleton.get_bone_global_pose(BodyParts.Bone.HEAD).basis.y.angle_to(Vector3.UP))
+	assert_lt(rad_to_deg(worst), 5.0)

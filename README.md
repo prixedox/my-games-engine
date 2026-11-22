@@ -57,3 +57,13 @@ Fix engine bugs here, not in a game's copy. A change made inside a game's `addon
 ```bash
 tools/test.sh
 ```
+
+## Motion capture
+
+People walk, jog and run from motion-captured step cycles in `addons/engine/actor/clips/`, played by `GaitClip`
+and blended by speed in `BodyMesh`; aiming, punches, leaning and head-look are still layered on in code.
+`tools/mocap/cmu_clip.gd` converts a CMU take (ASF + AMC from mocap.cs.cmu.edu, subject 16: walk 16_15, jog 16_36,
+run 16_55) to a clip; its header has the command.
+
+Credit, as CMU asks: the data used in this project was obtained from mocap.cs.cmu.edu. The database was created
+with funding from NSF EIA-0196217. It may ship inside a game but not be resold as data.
