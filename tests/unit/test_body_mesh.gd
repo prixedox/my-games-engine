@@ -310,6 +310,8 @@ func test_standing_jump_pushes_off_tucks_reaches_and_lands_with_a_dip() -> void:
 	body.vertical_speed = FootMotor.JUMP_SPEED
 	_run(body, 0.12)
 	assert_lt(_pitch(body, b.L_FOOT), -0.3, "push-off points the toes")
+	# The arms swing on a spring, so they reach the top a moment after the legs.
+	_run(body, 0.13)
 	assert_gt(_bone_at(body, b.L_HAND).y, _bone_at(body, b.L_UPPER_ARM).y, "the arms swing up past the shoulders")
 	body.vertical_speed = 0.0
 	_run(body, 0.15)
@@ -611,3 +613,28 @@ func test_arms_morph_from_walk_to_run_instead_of_snapping() -> void:
 	# The walking elbow hangs and the running one bends past 90 degrees; blending that in a
 	# few frames turned the forearm 0.7 rad (40 degrees) in a single frame.
 	assert_lt(worst, 0.35, "largest forearm turn in one frame")
+
+
+func test_arms_swing_through_a_jump_and_its_landing_without_jumping_between_poses() -> void:
+	for speed: float in [0.0, FootMotor.RUN_SPEED]:
+		var body := _body()
+		body.set_speed(speed)
+		_run(body, 1.0)
+		var vy := FootMotor.JUMP_SPEED
+		var y := 0.0
+		var worst := 0.0
+		for i in 70:
+			var before := body.skeleton.get_bone_pose_rotation(BodyParts.Bone.R_UPPER_ARM)
+			if vy != 0.0:
+				vy -= FootMotor.GRAVITY * DT
+				y += vy * DT
+				if y <= 0.0:
+					vy = 0.0
+			body.airborne = vy != 0.0
+			body.vertical_speed = vy
+			body.set_speed(0.0 if body.airborne else speed)
+			body._process(DT)
+			worst = maxf(worst, before.angle_to(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.R_UPPER_ARM)))
+		# Snapping between poses turned the upper arm over 1 rad in one frame on landing.
+		assert_lt(worst, 0.2, "speed %.1f: largest upper-arm turn in one frame" % speed)
+		body.free()

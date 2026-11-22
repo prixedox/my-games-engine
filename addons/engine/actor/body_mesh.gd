@@ -151,6 +151,13 @@ var _jumped := false
 var _jump_run_w := 0.0
 ## The leap leads with the right leg (the stride poses are written leading with the left).
 var _jump_mirror := false
+## The jump's phase (vertical speed over JUMP_SPEED) as last seen in the air: on landing the
+## vertical speed drops to 0, which would throw the pose back to the top of the jump.
+var _jump_r := 0.0
+## Arm angles and their rates, following the posed arms on a spring through a jump and its
+## landing so the arms swing and follow through rather than jumping between poses.
+var _arm_at: Array[Vector3] = []
+var _arm_rate: Array[Vector3] = []
 var _drop_speed := 0.0
 var _land_t := LAND_S
 var _land_depth := 0.0
@@ -601,6 +608,7 @@ func _process(delta: float) -> void:
 	_add_panic(_panic_w * moving)
 	_add_air(delta)
 	_add_landing(delta)
+	_swing_arms(delta)
 	_add_look(delta)
 	_add_aim(delta)
 	_add_strike(delta)
@@ -818,7 +826,9 @@ func _add_air(delta: float) -> void:
 
 
 func _add_jump_pose() -> void:
-	var r := clampf(vertical_speed / FootMotor.JUMP_SPEED, -1.0, 1.0)
+	if airborne:
+		_jump_r = clampf(vertical_speed / FootMotor.JUMP_SPEED, -1.0, 1.0)
+	var r := _jump_r
 	var push := smoothstep(0.35, 0.85, r)
 	var reach := 1.0 - smoothstep(-0.7, 0.0, r)
 	var run := _jump_run_w
@@ -834,6 +844,32 @@ func _add_jump_pose() -> void:
 		# so the push-off shows without holding the jump back.
 		stand = BodyClips.JUMP_STAND_CROUCH[bone].lerp(stand, smoothstep(CROUCH_HOLD_S, CROUCH_HOLD_S + SPRING_S, _air_s))
 		_rot[bone] = _rot[bone].lerp(stand.lerp(stride, run), _air_w)
+
+
+## Arm bones that swing on a spring through a jump.
+const SWUNG: Array[int] = [B.L_UPPER_ARM, B.L_FOREARM, B.R_UPPER_ARM, B.R_FOREARM]
+## The spring's natural frequency (rad/s) in a jump, and on the ground where the arms should
+## follow the gait almost exactly; critically damped, so it never overshoots into a wobble.
+const ARM_SPRING_AIR := 13.0
+const ARM_SPRING_GROUND := 60.0
+
+
+func _swing_arms(delta: float) -> void:
+	if _arm_at.is_empty():
+		for bone in SWUNG:
+			_arm_at.append(_rot[bone])
+			_arm_rate.append(Vector3.ZERO)
+	var landing := 1.0 - smoothstep(0.0, LAND_S + 0.25, _land_t) if _jumped else 0.0
+	var w := lerpf(ARM_SPRING_GROUND, ARM_SPRING_AIR, maxf(_air_w if _jumped else 0.0, landing))
+	# Several small steps keep the stiff ground spring stable at any frame rate.
+	var steps := ceili(delta * w / 0.5)
+	var h := delta / steps
+	for i in SWUNG.size():
+		var target := _rot[SWUNG[i]]
+		for k in steps:
+			_arm_rate[i] += (w * w * (target - _arm_at[i]) - 2.0 * w * _arm_rate[i]) * h
+			_arm_at[i] += _arm_rate[i] * h
+		_rot[SWUNG[i]] = _arm_at[i]
 
 
 ## The knees soak up a landing, deeper the faster the fall.

@@ -274,8 +274,8 @@ const JUMP_STAND_PUSH := {
 	B.SPINE: Vector3(0.05, 0, 0), B.NECK: Vector3(-0.05, 0, 0),
 	B.L_THIGH: Vector3(-0.05, 0, 0), B.L_SHIN: Vector3(-0.05, 0, 0), B.L_FOOT: Vector3(-0.6, 0, 0),
 	B.R_THIGH: Vector3(-0.05, 0, 0), B.R_SHIN: Vector3(-0.05, 0, 0), B.R_FOOT: Vector3(-0.6, 0, 0),
-	B.L_UPPER_ARM: Vector3(2.5, 0, -0.2), B.L_FOREARM: Vector3(0.2, 0, 0),
-	B.R_UPPER_ARM: Vector3(2.5, 0, 0.2), B.R_FOREARM: Vector3(0.2, 0, 0),
+	B.L_UPPER_ARM: Vector3(1.9, 0, -0.2), B.L_FOREARM: Vector3(0.35, 0, 0),
+	B.R_UPPER_ARM: Vector3(1.9, 0, 0.2), B.R_FOREARM: Vector3(0.35, 0, 0),
 }
 const JUMP_STAND_TUCK := {
 	B.SPINE: Vector3(-0.1, 0, 0), B.NECK: Vector3(0.05, 0, 0),
