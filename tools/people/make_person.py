@@ -53,6 +53,11 @@ MAX_TEXTURE = 1024
 STRAIGHTEN = ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r",
               "thigh_l", "calf_l", "thigh_r", "calf_r"]
 
+# Finger joint bends (radians, knuckle to tip) for a relaxed hand: MakeHuman's rest hand is flat
+# with spread fingers, which looks stiff swinging at a walker's side. Fingers bake into the hand.
+CURL = {"index": (0.25, 0.45, 0.35), "middle": (0.3, 0.5, 0.4), "ring": (0.35, 0.55, 0.4),
+        "pinky": (0.4, 0.6, 0.4), "thumb": (0.0, 0.2, 0.2)}
+
 
 def engine_bone_for(group):
     """The engine bone a game_engine rig vertex group's weight goes to, or None."""
@@ -125,6 +130,7 @@ def main():
                                      material_type="GAMEENGINE")
 
     straighten(rig)
+    relax_hands(rig)
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     joints = {name: TURN @ rig.matrix_world @ rig.pose.bones[src].head for name, src in JOINT.items()}
     for mesh in meshes:
@@ -154,6 +160,36 @@ def straighten(rig):
         head = pb.head.copy()
         pb.matrix = Matrix.Translation(head) @ world @ Matrix.Translation(-head) @ pb.matrix
     bpy.context.view_layer.update()
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def palm_normal(rig, side):
+    """Unit vector out of the palm: normal to the knuckle plane, on the thumb's side."""
+    bones = rig.pose.bones
+    hand = bones["hand_" + side].head
+    n = (bones["index_01_" + side].head - hand).cross(bones["pinky_01_" + side].head - hand).normalized()
+    return n if (bones["thumb_03_" + side].tail - hand).dot(n) > 0 else -n
+
+
+def swing(pb, axis, angle):
+    """Turns a pose bone (and so its children) by `angle` about world `axis` through its head."""
+    head = pb.head.copy()
+    pb.matrix = Matrix.Translation(head) @ Matrix.Rotation(angle, 4, axis) @ Matrix.Translation(-head) @ pb.matrix
+    bpy.context.view_layer.update()
+
+
+def relax_hands(rig):
+    """Bends every finger joint toward the palm: MakeHuman's rest hand is flat and spread."""
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="POSE")
+    bpy.context.view_layer.update()
+    for side in ("l", "r"):
+        for finger, bends in CURL.items():
+            for joint, bend in enumerate(bends):
+                pb = rig.pose.bones["%s_%02d_%s" % (finger, joint + 1, side)]
+                n = palm_normal(rig, side)
+                # Turning a bone about (its direction x palm normal) swings its tip toward the palm.
+                swing(pb, (pb.tail - pb.head).normalized().cross(n), bend)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 

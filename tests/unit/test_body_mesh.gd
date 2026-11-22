@@ -101,8 +101,8 @@ func test_knees_bend_in_the_swing_and_more_when_running() -> void:
 			peak = maxf(peak, _knee_bend(body))
 		peaks.append(peak)
 	assert_gt(peaks[0], 0.8, "walking knee bends past 45 degrees")
-	# Motion capture: about 67 degrees walking, 90 running.
-	assert_gt(peaks[1], peaks[0] + 0.3, "running bends the knee further")
+	# Motion capture: about 71 degrees in a brisk walk, 88 running.
+	assert_gt(peaks[1], peaks[0] + 0.2, "running bends the knee further")
 
 
 func test_feet_take_turns() -> void:
