@@ -466,3 +466,51 @@ func test_moving_body_does_not_lean_to_one_side() -> void:
 				roll += atan2(up.x, up.y)
 				n += 1
 		assert_almost_eq(rad_to_deg(roll / n), 0.0, 1.0, "average chest tilt at %.1f m/s" % speed)
+
+
+## A stand-in for a made person: the engine skeleton with taller hips and one mesh on it.
+func _person_scene(bone_names: PackedStringArray) -> PackedScene:
+	var root := Node3D.new()
+	var sk := Skeleton3D.new()
+	root.add_child(sk)
+	sk.owner = root
+	var parts := BodyParts.skeleton()
+	for i in bone_names.size():
+		sk.add_bone(bone_names[i])
+		sk.set_bone_parent(i, parts.get_bone_parent(i))
+		var rest := parts.get_bone_rest(i)
+		if i == BodyParts.Bone.PELVIS:
+			rest.origin.y += 0.1
+		sk.set_bone_rest(i, rest)
+	parts.free()
+	var mi := MeshInstance3D.new()
+	mi.name = "Suit"
+	mi.mesh = BoxMesh.new()
+	sk.add_child(mi)
+	mi.owner = root
+	var scene := PackedScene.new()
+	scene.pack(root)
+	root.free()
+	return scene
+
+
+func test_a_game_can_swap_in_ready_made_people() -> void:
+	BodyMesh.use_people([_person_scene(BodyParts.BONE_NAMES)])
+	var body := _body(5)
+	BodyMesh.use_people([])
+	assert_not_null(body.skeleton.get_node_or_null("Suit"), "the person's mesh rides its skeleton")
+	assert_eq(body.right_hand().get_parent(), body.skeleton, "the hand mount is on the person's skeleton")
+	body.set_speed(FootMotor.RUN_SPEED)
+	_run(body, 1.0)
+	assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "taller hips still put a sole on the ground")
+	assert_false(_body(5).has_meta("person"), "an empty list brings back the built-in bodies")
+
+
+func test_a_person_with_other_bones_is_refused() -> void:
+	var names := BodyParts.BONE_NAMES.duplicate()
+	names[BodyParts.Bone.HEAD] = "head"
+	BodyMesh.use_people([_person_scene(names)])
+	var body := BodyMesh.build(5)
+	BodyMesh.use_people([])
+	assert_null(body)
+	assert_push_error("is not Head")
