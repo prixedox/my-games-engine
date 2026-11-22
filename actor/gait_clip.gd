@@ -7,6 +7,7 @@ extends Resource
 const WALK := "res://addons/engine/actor/clips/walk.tres"
 const JOG := "res://addons/engine/actor/clips/jog.tres"
 const RUN := "res://addons/engine/actor/clips/run.tres"
+const SPRINT := "res://addons/engine/actor/clips/sprint.tres"
 
 ## Metres covered in one cycle (two steps) on the engine's body.
 @export var stride := 0.0

@@ -34,11 +34,12 @@ const PUMPS: Array[Color] = [Color("4a1a20"), Color("1e1a1a"), Color("5a4030")]
 const CAP := Color("3c4436")
 const CIGARETTE := Color("e8e4d8")
 const EMBER := Color("ff6a1a")
-## Speeds (m/s) where the gait is all walk clip, all jog clip and all run clip; between
-## them the clips blend.
+## Speeds (m/s) where the gait is all walk, jog, run and sprint clip; between them the
+## clips blend.
 const GAIT_WALK_SPEED := FootMotor.WALK_SPEED
 const GAIT_JOG_SPEED := 3.0
 const GAIT_RUN_SPEED := FootMotor.RUN_SPEED
+const GAIT_SPRINT_SPEED := FootMotor.SPRINT_SPEED
 ## A clip played faster than it was captured also lengthens its stride a little (square
 ## root of the speed ratio, within these bounds), as people do, instead of only stepping faster.
 const STRIDE_STRETCH_MIN := 0.8
@@ -666,17 +667,22 @@ func _pick_gait(s: float) -> void:
 	var walk := GaitClip.get_clip(GaitClip.WALK)
 	var jog := GaitClip.get_clip(GaitClip.JOG)
 	var run := GaitClip.get_clip(GaitClip.RUN)
-	if walk == null or jog == null or run == null:
+	var sprint := GaitClip.get_clip(GaitClip.SPRINT)
+	if walk == null or jog == null or run == null or sprint == null:
 		_gait_a = null
 		return
 	if s < GAIT_JOG_SPEED:
 		_gait_a = walk
 		_gait_b = jog
 		_gait_t = smoothstep(GAIT_WALK_SPEED, GAIT_JOG_SPEED, s)
-	else:
+	elif s < GAIT_RUN_SPEED:
 		_gait_a = jog
 		_gait_b = run
 		_gait_t = smoothstep(GAIT_JOG_SPEED, GAIT_RUN_SPEED, s)
+	else:
+		_gait_a = run
+		_gait_b = sprint
+		_gait_t = smoothstep(GAIT_RUN_SPEED, GAIT_SPRINT_SPEED, s)
 
 
 ## Running scared: odd seeds clutch their head, even ones throw their arms about.
