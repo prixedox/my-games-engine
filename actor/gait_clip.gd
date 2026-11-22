@@ -27,11 +27,16 @@ static func get_clip(path: String) -> GaitClip:
 	return clip
 
 
-## The bone's rotation at `cycle` (0..1, wrapping).
+## The bone's rotation at `cycle` (0..1, wrapping), on a smooth curve through the samples:
+## straight lines between them would jolt the limb's speed at every one.
 func sample(bone: int, cycle: float) -> Quaternion:
 	var samples: PackedVector4Array = bones[bone]
-	var at := fposmod(cycle, 1.0) * samples.size()
+	var n := samples.size()
+	var at := fposmod(cycle, 1.0) * n
 	var i := int(at)
-	var a := samples[i]
-	var b := samples[(i + 1) % samples.size()]
-	return Quaternion(a.x, a.y, a.z, a.w).slerp(Quaternion(b.x, b.y, b.z, b.w), at - i)
+	return _q(samples[i]).spherical_cubic_interpolate(
+		_q(samples[(i + 1) % n]), _q(samples[(i - 1 + n) % n]), _q(samples[(i + 2) % n]), at - i)
+
+
+static func _q(v: Vector4) -> Quaternion:
+	return Quaternion(v.x, v.y, v.z, v.w)

@@ -46,6 +46,8 @@ const STRIDE_STRETCH_MIN := 0.8
 const STRIDE_STRETCH_MAX := 1.3
 ## How fast the shown speed follows the real one, per second; hides start and stop pops.
 const SPEED_EASE := 8.0
+## How fast the gait pose follows the speed: about a third of a second from walk to run.
+const GAIT_EASE := 3.5
 ## Leaning into turns and speed changes: radians per m/s^2 of the body's own acceleration, the most
 ## it leans each way, and how fast the measured velocity and lean settle (per second).
 const LEAN_PER_ACCEL := 0.012
@@ -119,6 +121,9 @@ var step_db := -6.0
 
 var _speed := 0.0
 var _shown_speed := 0.0
+## The speed that picks and blends the gait clips: slower than _shown_speed, since clips differ
+## a lot (a walking elbow hangs, a running one bends past 90 degrees) and must morph, not snap.
+var _gait_speed := 0.0
 var _last_pos := Vector3.INF
 var _vel := Vector3.ZERO
 ## Eased acceleration in the body's own frame: x to the right, y forward.
@@ -533,6 +538,7 @@ func fall() -> void:
 	_getting_up = false
 	_speed = 0.0
 	_shown_speed = 0.0
+	_gait_speed = 0.0
 
 
 ## Climbs back to its feet over GET_UP_S seconds; does nothing unless lying down.
@@ -573,9 +579,10 @@ func _process(delta: float) -> void:
 	_time += delta
 	_shown_speed = lerpf(_shown_speed, _speed, 1.0 - exp(-SPEED_EASE * delta))
 	var s := _shown_speed
+	_gait_speed = lerpf(_gait_speed, _speed, 1.0 - exp(-GAIT_EASE * delta))
 	var run := clampf((s - FootMotor.WALK_SPEED) / (FootMotor.RUN_SPEED - FootMotor.WALK_SPEED), 0.0, 1.0)
 	var was := _phase
-	_pick_gait(s)
+	_pick_gait(_gait_speed)
 	if _gait_a != null:
 		var natural := lerpf(_gait_a.speed, _gait_b.speed, _gait_t)
 		var stride := lerpf(_gait_a.stride, _gait_b.stride, _gait_t) \
