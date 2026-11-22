@@ -173,7 +173,7 @@ func _attack() -> void:
 	var muzzle := _safe_muzzle(exclude)
 	var aim_point := _crosshair_point(spec.range, exclude)
 	var aim_dir := (aim_point - muzzle).normalized()
-	var dir := _spread(aim_dir, spec, states[current].climb)
+	var dir := _spread(aim_dir, spec, states[current].shot_climb)
 	var result := _volley(spec, muzzle, aim_dir, dir, exclude)
 	ImpactFx.muzzle(_player.get_parent(), muzzle, dir)
 	Sfx.at(StringName("shot_%s" % WeaponSpecs.sound_id(current)), muzzle)
