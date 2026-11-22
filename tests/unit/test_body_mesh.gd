@@ -596,3 +596,18 @@ func test_standing_jump_springs_out_of_a_crouch_in_the_air() -> void:
 	_run(body, BodyMesh.CROUCH_HOLD_S + BodyMesh.SPRING_S)
 	assert_lt(_pitch(body, b.L_FOOT), -0.3, "and has sprung straight off the toes")
 
+
+
+func test_arms_morph_from_walk_to_run_instead_of_snapping() -> void:
+	var body := _body()
+	body.set_speed(FootMotor.WALK_SPEED)
+	_run(body, 2.0)
+	body.set_speed(FootMotor.RUN_SPEED)
+	var worst := 0.0
+	for i in 60:
+		var before := body.skeleton.get_bone_pose_rotation(BodyParts.Bone.R_FOREARM)
+		body._process(DT)
+		worst = maxf(worst, before.angle_to(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.R_FOREARM)))
+	# The walking elbow hangs and the running one bends past 90 degrees; blending that in a
+	# few frames turned the forearm 0.7 rad (40 degrees) in a single frame.
+	assert_lt(worst, 0.35, "largest forearm turn in one frame")

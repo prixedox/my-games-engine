@@ -88,6 +88,7 @@ func _initialize() -> void:
 	_close_loop(clip)
 	clip = _symmetric(clip)
 	_energize(clip, energy)
+	_smooth(clip)
 	var out := GaitClip.new()
 	# A wider swing covers more ground per step.
 	out.stride = travel.length() * scale * energy
@@ -261,6 +262,36 @@ static func _close_loop(clip: Array) -> void:
 		var gap: Quaternion = (qs[qs.size() - 1] as Quaternion).inverse() * (qs[0] as Quaternion)
 		for i in qs.size():
 			qs[i] = (qs[i] as Quaternion) * Quaternion.IDENTITY.slerp(gap, float(i) / (qs.size() - 1))
+
+
+## Capture jitter shows as kinks that jolt a limb's speed; the upper body takes a wider filter
+## than the legs, whose timing keeps the feet planted.
+const SMOOTH_UPPER: Array[float] = [1.0, 4.0, 6.0, 4.0, 1.0]
+const SMOOTH_LEGS: Array[float] = [1.0, 2.0, 1.0]
+const LEG_BONES: Array[int] = [B.L_THIGH, B.L_SHIN, B.L_FOOT, B.R_THIGH, B.R_SHIN, B.R_FOOT, B.PELVIS]
+
+
+## Filters every bone's track round the loop (the last sample repeats the first).
+static func _smooth(clip: Array) -> void:
+	for bone in clip.size():
+		var kernel := SMOOTH_LEGS if LEG_BONES.has(bone) else SMOOTH_UPPER
+		var qs: Array = clip[bone]
+		var n := qs.size() - 1
+		var out := []
+		for i in n:
+			var centre: Quaternion = qs[i]
+			var sum := Vector4.ZERO
+			for k in kernel.size():
+				var q: Quaternion = qs[posmod(i + k - kernel.size() / 2, n)]
+				# q and -q are one rotation; add them all on the centre's side.
+				var v := Vector4(q.x, q.y, q.z, q.w)
+				if v.dot(Vector4(centre.x, centre.y, centre.z, centre.w)) < 0.0:
+					v = -v
+				sum += v * kernel[k]
+			sum = sum.normalized()
+			out.append(Quaternion(sum.x, sum.y, sum.z, sum.w))
+		out.append(out[0])
+		clip[bone] = out
 
 
 ## Scales each bone's rotation away from its mean over the cycle by `energy`.
