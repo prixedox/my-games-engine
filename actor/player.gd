@@ -188,8 +188,9 @@ func _physics_process(delta: float) -> void:
 	if _aiming and camera_yaw_source:
 		_body.rotation.y = camera_yaw_source.global_rotation.y
 	elif wish != Vector3.ZERO:
-		var target := atan2(-wish.x, -wish.z)
-		_body.rotation.y = lerp_angle(_body.rotation.y, target, 1.0 - exp(-TURN_RATE * delta))
+		# Face where the body is going, not where the stick points: a reversal plants, then turns.
+		var go := flat if flat.length() >= FootMotor.PIVOT_SPEED else wish
+		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(-go.x, -go.z), 1.0 - exp(-TURN_RATE * delta))
 
 
 func _wish_dir() -> Vector3:

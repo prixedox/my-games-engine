@@ -39,6 +39,14 @@ const WALK_STRIDE := 1.6
 const RUN_STRIDE := 3.0
 ## How fast the shown speed follows the real one, per second; hides start and stop pops.
 const SPEED_EASE := 8.0
+## Leaning into turns and speed changes: radians per m/s^2 of the body's own acceleration, the most
+## it leans each way, and how fast the measured velocity and lean settle (per second).
+const LEAN_PER_ACCEL := 0.012
+const LEAN_MAX := 0.22
+const LEAN_BACK_MAX := 0.12
+const LEAN_EASE := 8.0
+## A jump in position faster than this (m/s) is a teleport, not movement.
+const LEAN_TELEPORT_SPEED := 30.0
 ## How fast the arms come up to aim and drop again, per second.
 const AIM_EASE := 18.0
 ## A hop off a kerb is shorter than this and keeps the gait going.
@@ -98,6 +106,10 @@ var step_db := -6.0
 
 var _speed := 0.0
 var _shown_speed := 0.0
+var _last_pos := Vector3.INF
+var _vel := Vector3.ZERO
+## Eased acceleration in the body's own frame: x to the right, y forward.
+var _lean_accel := Vector2.ZERO
 var _phase := 0.0
 var _time := 0.0
 var _seed := 0
@@ -507,6 +519,7 @@ func _process(delta: float) -> void:
 	_add_idle(1.0 - moving)
 	_add_habit(1.0 - run)
 	_add_gait(moving, run)
+	_add_lean(1.0 - _air_w)
 	_panic_w = _ease(_panic_w, 1.0 if panic else 0.0, 4.0, delta)
 	_add_panic(_panic_w * moving)
 	_add_air(delta)
@@ -519,6 +532,34 @@ func _process(delta: float) -> void:
 	for bone in _rot.size():
 		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
 	_ground(1.0 - _air_w)
+
+
+## Measures this body's own velocity and acceleration, so whoever moves it (a player, a
+## pedestrian, a network puppet) gets the lean without telling it anything.
+func _physics_process(delta: float) -> void:
+	var p := global_position
+	var raw := (p - _last_pos) / delta if _last_pos.is_finite() else Vector3.ZERO
+	_last_pos = p
+	if raw.length() > LEAN_TELEPORT_SPEED:
+		return
+	var k := 1.0 - exp(-LEAN_EASE * delta)
+	var accel := (_vel.lerp(raw, k) - _vel) / delta
+	_vel = _vel.lerp(raw, k)
+	var local := Basis(Vector3.UP, global_rotation.y).inverse() * accel
+	_lean_accel = _lean_accel.lerp(Vector2(local.x, -local.z), k)
+
+
+## Banks toward the inside of a turn and tips forward speeding up, back slowing down; the
+## neck takes some of it back so the head stays nearer level.
+func _add_lean(w: float) -> void:
+	if w <= 0.0:
+		return
+	var roll := clampf(-_lean_accel.x * LEAN_PER_ACCEL, -LEAN_MAX, LEAN_MAX) * w
+	var pitch := clampf(-_lean_accel.y * LEAN_PER_ACCEL, -LEAN_MAX, LEAN_BACK_MAX) * w
+	_rot[B.PELVIS] += Vector3(0, 0, roll * 0.4)
+	_rot[B.SPINE] += Vector3(pitch * 0.5, 0, roll * 0.3)
+	_rot[B.CHEST] += Vector3(pitch * 0.5, 0, roll * 0.3)
+	_rot[B.NECK] += Vector3(-pitch * 0.4, 0, -roll * 0.4)
 
 
 static func _ease(from: float, to: float, rate: float, delta: float) -> float:
