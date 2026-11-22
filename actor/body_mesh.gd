@@ -135,6 +135,8 @@ var _panic_w := 0.0
 var _air_s := 0.0
 var _air_w := 0.0
 var _rise_w := 0.0
+## This time in the air began with a jump, not a step off an edge.
+var _jumped := false
 var _drop_speed := 0.0
 var _land_t := LAND_S
 var _land_depth := 0.0
@@ -591,7 +593,8 @@ func _process(delta: float) -> void:
 	for bone in _rot.size():
 		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
 	_steady_head(HEAD_STEADY * moving * (1.0 - _aim_w) * (1.0 - _air_w))
-	_ground(1.0 - _air_w)
+	# Once landed the soles are on the floor, even while the air pose is still fading out.
+	_ground(1.0 - _air_w if airborne else 1.0)
 
 
 ## Measures this body's own velocity and acceleration, so whoever moves it (a player, a
@@ -755,6 +758,8 @@ func _add_panic(w: float) -> void:
 ## Rising, one knee comes up and the arms lift; falling, both legs reach for the ground.
 func _add_air(delta: float) -> void:
 	if airborne:
+		if _air_s == 0.0:
+			_jumped = vertical_speed > TAKE_OFF_SPEED
 		_air_s += delta
 		_drop_speed = maxf(-vertical_speed, 0.0)
 	else:
@@ -767,10 +772,26 @@ func _add_air(delta: float) -> void:
 	_rise_w = _ease(_rise_w, clampf(vertical_speed / FootMotor.JUMP_SPEED + 0.3, 0.0, 1.0), 6.0, delta)
 	if _air_w <= 0.01:
 		return
+	if _jumped:
+		_add_jump_pose()
+		return
 	for bone: int in BodyClips.AIR_RISE:
 		var pose: Vector3 = BodyClips.AIR_DROP[bone].lerp(BodyClips.AIR_RISE[bone], _rise_w)
 		_rot[bone] = _rot[bone].lerp(pose, _air_w)
 
+
+
+func _add_jump_pose() -> void:
+	var r := clampf(vertical_speed / FootMotor.JUMP_SPEED, -1.0, 1.0)
+	var push := smoothstep(0.35, 0.85, r)
+	var reach := 1.0 - smoothstep(-0.7, 0.0, r)
+	var run := smoothstep(1.0, 3.0, _shown_speed)
+	for bone: int in BodyClips.JUMP_STAND_TUCK:
+		var stand: Vector3 = BodyClips.JUMP_STAND_TUCK[bone].lerp(BodyClips.JUMP_STAND_PUSH[bone], push) \
+			.lerp(BodyClips.JUMP_STAND_REACH[bone], reach)
+		var stride: Vector3 = BodyClips.JUMP_RUN_TUCK[bone].lerp(BodyClips.JUMP_RUN_PUSH[bone], push) \
+			.lerp(BodyClips.JUMP_RUN_REACH[bone], reach)
+		_rot[bone] = _rot[bone].lerp(stand.lerp(stride, run), _air_w)
 
 
 ## The knees soak up a landing, deeper the faster the fall.
