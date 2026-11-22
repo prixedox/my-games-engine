@@ -434,10 +434,11 @@ func test_hips_stay_level_instead_of_bouncing() -> void:
 
 
 func test_gait_clips_load_with_human_strides() -> void:
-	for path: String in [GaitClip.WALK, GaitClip.JOG, GaitClip.RUN]:
+	for path: String in [GaitClip.WALK, GaitClip.JOG, GaitClip.RUN, GaitClip.SPRINT]:
 		var clip := GaitClip.get_clip(path)
 		assert_not_null(clip, path)
-		assert_between(clip.stride, 1.0, 3.0, "%s stride" % path)
+		# A stride is two steps: about 1.3 m walking up to 3.5 m running fast.
+		assert_between(clip.stride, 1.0, 4.0, "%s stride" % path)
 		assert_between(clip.speed, 0.8, 5.0, "%s speed" % path)
 
 

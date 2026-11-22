@@ -62,8 +62,8 @@ tools/test.sh
 
 People walk, jog and run from motion-captured step cycles in `addons/engine/actor/clips/`, played by `GaitClip`
 and blended by speed in `BodyMesh`; aiming, punches, leaning and head-look are still layered on in code.
-`tools/mocap/cmu_clip.gd` converts a CMU take (ASF + AMC from mocap.cs.cmu.edu, subject 16: walk 16_15, jog 16_36;
-run 35_22, subject 35) to a clip; its header has the command.
+`tools/mocap/cmu_clip.gd` converts a CMU take (ASF + AMC from mocap.cs.cmu.edu, subject 16: walk 16_15, jog 16_36,
+sprint 16_55 at energy 1.1; subject 35: run 35_22 at energy 1.25) to a clip; its header has the command.
 
 Credit, as CMU asks: the data used in this project was obtained from mocap.cs.cmu.edu. The database was created
 with funding from NSF EIA-0196217. It may ship inside a game but not be resold as data.

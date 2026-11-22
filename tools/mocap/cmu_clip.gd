@@ -2,7 +2,10 @@ extends SceneTree
 ## Converts one step cycle of a CMU motion capture take (ASF skeleton + AMC motion) into a
 ## looping gait clip for BodyMesh: per-bone local rotations on the engine skeleton.
 ##
-## godot --headless -s tools/mocap/cmu_clip.gd -- <skeleton.asf> <take.amc> <res://.../clip.tres>
+## godot --headless -s tools/mocap/cmu_clip.gd -- <skeleton.asf> <take.amc> <res://.../clip.tres> [energy]
+##
+## `energy` (default 1) scales every bone's swing around its average pose over the cycle: 1.25
+## pumps the arms and drives the knees a quarter harder, keeping the posture.
 ##
 ## Source data: CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (created with
 ## funding from NSF EIA-0196217). Free to use in products, not to resell as data.
@@ -39,8 +42,12 @@ var children := {}
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3:
-		_fail("usage: -- <skeleton.asf> <take.amc> <res://.../clip.tres>")
+	if args.size() != 3 and args.size() != 4:
+		_fail("usage: -- <skeleton.asf> <take.amc> <res://.../clip.tres> [energy]")
+		return
+	var energy := float(args[3]) if args.size() == 4 else 1.0
+	if energy <= 0.0:
+		_fail("energy must be above 0, got %s" % args[3])
 		return
 	var err := _read_asf(args[0])
 	if err != "":
@@ -75,8 +82,10 @@ func _initialize() -> void:
 			clip[bone].append(local[bone])
 	_close_loop(clip)
 	clip = _symmetric(clip)
+	_energize(clip, energy)
 	var out := GaitClip.new()
-	out.stride = travel.length() * scale
+	# A wider swing covers more ground per step.
+	out.stride = travel.length() * scale * energy
 	out.speed = out.stride / ((b - a) / 120.0)
 	for qs: Array in clip:
 		var packed := PackedVector4Array()
@@ -236,6 +245,32 @@ static func _close_loop(clip: Array) -> void:
 		var gap: Quaternion = (qs[qs.size() - 1] as Quaternion).inverse() * (qs[0] as Quaternion)
 		for i in qs.size():
 			qs[i] = (qs[i] as Quaternion) * Quaternion.IDENTITY.slerp(gap, float(i) / (qs.size() - 1))
+
+
+## Scales each bone's rotation away from its mean over the cycle by `energy`.
+static func _energize(clip: Array, energy: float) -> void:
+	if is_equal_approx(energy, 1.0):
+		return
+	for qs: Array in clip:
+		var mean := _mean(qs)
+		for i in qs.size():
+			var d := (mean.inverse() * (qs[i] as Quaternion)).normalized()
+			if d.w < 0.0:
+				d = -d
+			var angle := d.get_angle()
+			if angle > 1e-4:
+				qs[i] = mean * Quaternion(d.get_axis().normalized(), angle * energy)
+
+
+## A rotation near the middle of `qs` (they're close together, so a normalized sum does).
+static func _mean(qs: Array) -> Quaternion:
+	var first: Quaternion = qs[0]
+	var sum := Vector4.ZERO
+	for q: Quaternion in qs:
+		var v := Vector4(q.x, q.y, q.z, q.w)
+		sum += v if v.dot(Vector4(first.x, first.y, first.z, first.w)) >= 0.0 else -v
+	sum = sum.normalized()
+	return Quaternion(sum.x, sum.y, sum.z, sum.w)
 
 
 ## Mean forward lean of the trunk (hips to the base of the neck) over frames a..b, degrees.
