@@ -87,8 +87,8 @@ func _initialize() -> void:
 	if saved != OK:
 		_fail("cannot write %s: %s" % [args[2], error_string(saved)])
 		return
-	print("%s: cycle frames %d-%d (%.2f s), stride %.2f m at engine scale, %.2f m/s" % [
-		args[1].get_file(), a, b, (b - a) / 120.0, out.stride, out.speed])
+	print("%s: cycle frames %d-%d (%.2f s), stride %.2f m at engine scale, %.2f m/s, trunk lean %.1f deg" % [
+		args[1].get_file(), a, b, (b - a) / 120.0, out.stride, out.speed, _trunk_lean(poses, a, b, travel.normalized())])
 	quit(0)
 
 
@@ -236,6 +236,15 @@ static func _close_loop(clip: Array) -> void:
 		var gap: Quaternion = (qs[qs.size() - 1] as Quaternion).inverse() * (qs[0] as Quaternion)
 		for i in qs.size():
 			qs[i] = (qs[i] as Quaternion) * Quaternion.IDENTITY.slerp(gap, float(i) / (qs.size() - 1))
+
+
+## Mean forward lean of the trunk (hips to the base of the neck) over frames a..b, degrees.
+static func _trunk_lean(poses: Array, a: int, b: int, ahead: Vector3) -> float:
+	var sum := 0.0
+	for i in range(a, b):
+		var line: Vector3 = poses[i].pos["lowerneck"] - poses[i].pos["root"]
+		sum += atan2(line.dot(ahead), line.y)
+	return rad_to_deg(sum / (b - a))
 
 
 ## Averages each pose with the mirror image of the pose half a cycle later (left and right
