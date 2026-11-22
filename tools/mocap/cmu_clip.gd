@@ -2,7 +2,7 @@ extends SceneTree
 ## Converts one step cycle of a CMU motion capture take (ASF skeleton + AMC motion) into a
 ## looping gait clip for BodyMesh: per-bone local rotations on the engine skeleton.
 ##
-## godot --headless -s tools/mocap/cmu_clip.gd -- <skeleton.asf> <take.amc> <out.json>
+## godot --headless -s tools/mocap/cmu_clip.gd -- <skeleton.asf> <take.amc> <res://.../clip.tres>
 ##
 ## Source data: CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (created with
 ## funding from NSF EIA-0196217). Free to use in products, not to resell as data.
@@ -40,7 +40,7 @@ var children := {}
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 3:
-		_fail("usage: -- <skeleton.asf> <take.amc> <out.json>")
+		_fail("usage: -- <skeleton.asf> <take.amc> <res://.../clip.tres>")
 		return
 	var err := _read_asf(args[0])
 	if err != "":
@@ -74,18 +74,20 @@ func _initialize() -> void:
 		for bone in B.size():
 			clip[bone].append(local[bone])
 	_close_loop(clip)
-	var out := {
-		source = args[1].get_file(), stride = travel.length() * scale, seconds = (b - a) / 120.0,
-		bones = clip.map(func(qs: Array) -> Array: return qs.slice(0, SAMPLES).map(
-			func(q: Quaternion) -> Array: return [snappedf(q.x, 1e-5), snappedf(q.y, 1e-5), snappedf(q.z, 1e-5), snappedf(q.w, 1e-5)])),
-	}
-	var file := FileAccess.open(args[2], FileAccess.WRITE)
-	if file == null:
-		_fail("cannot write %s: %s" % [args[2], error_string(FileAccess.get_open_error())])
+	var out := GaitClip.new()
+	out.stride = travel.length() * scale
+	out.speed = out.stride / ((b - a) / 120.0)
+	for qs: Array in clip:
+		var packed := PackedVector4Array()
+		for q: Quaternion in qs.slice(0, SAMPLES):
+			packed.append(Vector4(q.x, q.y, q.z, q.w))
+		out.bones.append(packed)
+	var saved := ResourceSaver.save(out, args[2])
+	if saved != OK:
+		_fail("cannot write %s: %s" % [args[2], error_string(saved)])
 		return
-	file.store_string(JSON.stringify(out))
 	print("%s: cycle frames %d-%d (%.2f s), stride %.2f m at engine scale, %.2f m/s" % [
-		args[1].get_file(), a, b, out.seconds, out.stride, out.stride / out.seconds])
+		args[1].get_file(), a, b, (b - a) / 120.0, out.stride, out.speed])
 	quit(0)
 
 
