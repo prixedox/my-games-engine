@@ -74,6 +74,7 @@ func _initialize() -> void:
 		for bone in B.size():
 			clip[bone].append(local[bone])
 	_close_loop(clip)
+	clip = _symmetric(clip)
 	var out := GaitClip.new()
 	out.stride = travel.length() * scale
 	out.speed = out.stride / ((b - a) / 120.0)
@@ -235,6 +236,33 @@ static func _close_loop(clip: Array) -> void:
 		var gap: Quaternion = (qs[qs.size() - 1] as Quaternion).inverse() * (qs[0] as Quaternion)
 		for i in qs.size():
 			qs[i] = (qs[i] as Quaternion) * Quaternion.IDENTITY.slerp(gap, float(i) / (qs.size() - 1))
+
+
+## Averages each pose with the mirror image of the pose half a cycle later (left and right
+## swapped). One actor's quirks, such as a constant lean or twist to one side, cancel out;
+## the step itself is kept.
+static func _symmetric(clip: Array) -> Array:
+	var n: int = clip[0].size() - 1
+	var out := []
+	for bone in B.size():
+		var twin := _twin(bone)
+		var samples := []
+		for i in n + 1:
+			var other: Quaternion = clip[twin][(i + n / 2) % n]
+			var mirrored := Quaternion(other.x, -other.y, -other.z, other.w)
+			samples.append((clip[bone][i % n] as Quaternion).slerp(mirrored, 0.5))
+		out.append(samples)
+	return out
+
+
+## The same bone on the other side, or itself on the midline.
+static func _twin(bone: int) -> int:
+	var name: String = BodyParts.BONE_NAMES[bone]
+	if name.begins_with("L_"):
+		return BodyParts.BONE_NAMES.find("R_" + name.substr(2))
+	if name.begins_with("R_"):
+		return BodyParts.BONE_NAMES.find("L_" + name.substr(2))
+	return bone
 
 
 func _cmu_leg() -> float:

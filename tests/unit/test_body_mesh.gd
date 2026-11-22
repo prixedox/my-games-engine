@@ -101,7 +101,8 @@ func test_knees_bend_in_the_swing_and_more_when_running() -> void:
 			peak = maxf(peak, _knee_bend(body))
 		peaks.append(peak)
 	assert_gt(peaks[0], 0.8, "walking knee bends past 45 degrees")
-	assert_gt(peaks[1], peaks[0] + 0.4, "running bends the knee further")
+	# Motion capture: about 67 degrees walking, 90 running.
+	assert_gt(peaks[1], peaks[0] + 0.3, "running bends the knee further")
 
 
 func test_feet_take_turns() -> void:
@@ -449,3 +450,18 @@ func test_head_stays_level_while_running() -> void:
 		if i > 60:
 			worst = maxf(worst, body.skeleton.get_bone_global_pose(BodyParts.Bone.HEAD).basis.y.angle_to(Vector3.UP))
 	assert_lt(rad_to_deg(worst), 5.0)
+
+
+func test_moving_body_does_not_lean_to_one_side() -> void:
+	for speed: float in [1.4, FootMotor.RUN_SPEED]:
+		var body := _body(0)
+		body.set_speed(speed)
+		var roll := 0.0
+		var n := 0
+		for i in 240:
+			body._process(DT)
+			if i > 60:
+				var up := body.skeleton.get_bone_global_pose(BodyParts.Bone.CHEST).basis.y
+				roll += atan2(up.x, up.y)
+				n += 1
+		assert_almost_eq(rad_to_deg(roll / n), 0.0, 1.0, "average chest tilt at %.1f m/s" % speed)
