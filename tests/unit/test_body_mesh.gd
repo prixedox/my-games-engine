@@ -665,3 +665,20 @@ func test_hands_in_pockets_rest_at_the_hips_not_in_front_of_the_crotch() -> void
 		# The old pose held the wrists 19 cm out in front, hands hovering before the crotch.
 		assert_gt(at.z, -0.1, "%s wrist against the hip, not held out in front" % BodyParts.BONE_NAMES[hand])
 		assert_between(at.y, 0.85, 1.05, "%s wrist at pocket height" % BodyParts.BONE_NAMES[hand])
+
+
+func test_starting_to_run_from_a_stand_eases_the_arms_into_the_stride() -> void:
+	var body := _body()
+	_run(body, 1.5)
+	body.set_speed(FootMotor.RUN_SPEED)
+	var path: Array[Vector3] = []
+	for i in 30:
+		body._process(DT)
+		var chest := body.skeleton.get_bone_global_pose(BodyParts.Bone.CHEST)
+		path.append(chest.affine_inverse() * _bone_at(body, BodyParts.Bone.R_HAND))
+	var worst := 0.0
+	for i in range(1, path.size() - 1):
+		worst = maxf(worst, ((path[i + 1] - 2.0 * path[i] + path[i - 1]) / (DT * DT)).length())
+	# The first eased step of the speed swung the arm half into the stride in one frame:
+	# about 90 m/s2 at this body's hand (250 on a made person); eased, under 30.
+	assert_lt(worst, 60.0, "peak hand acceleration against the chest, m/s2")
