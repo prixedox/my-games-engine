@@ -653,3 +653,15 @@ func test_running_hands_pump_beside_the_body_not_across_it() -> void:
 		# The captured runner's wrists came within 5 cm of the midline, through a real torso.
 		assert_gt(closest, 0.12, "speed %.1f: wrists stay off the midline" % speed)
 		body.free()
+
+
+func test_hands_in_pockets_rest_at_the_hips_not_in_front_of_the_crotch() -> void:
+	var body := _body()
+	body.set_idle(BodyMesh.Idle.POCKETS)
+	_run(body, 1.0)
+	for hand: int in [BodyParts.Bone.L_HAND, BodyParts.Bone.R_HAND]:
+		var at := _bone_at(body, hand)
+		assert_gt(absf(at.x), 0.13, "%s wrist out at the hip" % BodyParts.BONE_NAMES[hand])
+		# The old pose held the wrists 19 cm out in front, hands hovering before the crotch.
+		assert_gt(at.z, -0.1, "%s wrist against the hip, not held out in front" % BodyParts.BONE_NAMES[hand])
+		assert_between(at.y, 0.85, 1.05, "%s wrist at pocket height" % BodyParts.BONE_NAMES[hand])
