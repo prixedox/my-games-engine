@@ -329,24 +329,6 @@ func test_standing_jump_pushes_off_tucks_reaches_and_lands_with_a_dip() -> void:
 	assert_almost_eq(_bone_at(body, b.PELVIS).y, standing_pelvis, 0.03, "stands tall again")
 
 
-func test_running_jump_is_a_stride() -> void:
-	var b := BodyParts.Bone
-	var body := _body()
-	body.set_speed(FootMotor.RUN_SPEED)
-	_run(body, 1.0)
-	body.airborne = true
-	body.vertical_speed = FootMotor.JUMP_SPEED
-	_run(body, 0.12)
-	assert_gt(_pitch(body, b.L_THIGH), 0.6, "the lead knee drives up")
-	assert_lt(_pitch(body, b.R_THIGH), -0.2, "the trailing leg pushes off behind")
-	# The player reports no ground speed in the air; the leap must not turn into a hop.
-	body.set_speed(0.0)
-	body.vertical_speed = 0.0
-	_run(body, 0.2)
-	assert_lt(_pitch(body, b.R_THIGH), -0.2, "still a stride at the top")
-	assert_lt(_pitch(body, b.SPINE), -0.15, "leaning into the leap")
-
-
 func test_jump_clears_about_half_a_metre() -> void:
 	var v := Vector3.ZERO
 	var y := 0.0
@@ -578,3 +560,50 @@ func test_running_arms_bend_at_the_elbow_without_twisting() -> void:
 		for fore: int in [BodyParts.Bone.L_FOREARM, BodyParts.Bone.R_FOREARM]:
 			var r: Vector3 = body._rot[fore]
 			assert_lt(absf(r.y) + absf(r.z), 0.6, "frame %d forearm %d bends, not spins: %s" % [i, fore, r])
+
+
+func test_a_leap_leads_with_the_leg_swinging_through() -> void:
+	var b := BodyParts.Bone
+	for start in [0.0, 0.2, 0.4, 0.6]:
+		var body := _body()
+		body.set_speed(FootMotor.RUN_SPEED)
+		_run(body, 1.0 + start)
+		var left_forward := _pitch(body, b.L_THIGH) > _pitch(body, b.R_THIGH)
+		var lead := b.L_THIGH if left_forward else b.R_THIGH
+		var trail := b.R_THIGH if left_forward else b.L_THIGH
+		body.airborne = true
+		body.vertical_speed = FootMotor.JUMP_SPEED
+		_run(body, 0.15)
+		assert_gt(_pitch(body, lead), 0.6, "start %.1f: the swinging knee drives on to lead" % start)
+		assert_lt(_pitch(body, trail), -0.2, "start %.1f: the planted leg pushes off behind" % start)
+		# The player reports no ground speed in the air; the leap must not turn into a hop.
+		body.set_speed(0.0)
+		body.vertical_speed = 0.0
+		_run(body, 0.2)
+		assert_lt(_pitch(body, trail), -0.2, "start %.1f: still a stride at the top" % start)
+		assert_lt(_pitch(body, b.SPINE), -0.15, "start %.1f: leaning into the leap" % start)
+		body.free()
+
+
+func test_wind_up_crouches_then_gives_way_to_the_jump() -> void:
+	var b := BodyParts.Bone
+	var body := _body()
+	_run(body, 0.3)
+	var standing_pelvis := _bone_at(body, b.PELVIS).y
+	body.wind_up(0.12)
+	_run(body, 0.12)
+	assert_lt(_bone_at(body, b.PELVIS).y, standing_pelvis - 0.1, "crouches")
+	assert_almost_eq(_lowest_sole(body), 0.0, 0.01, "with the feet planted")
+	body.airborne = true
+	body.vertical_speed = FootMotor.JUMP_SPEED
+	_run(body, 0.12)
+	assert_lt(_pitch(body, b.L_FOOT), -0.3, "then springs off the toes")
+
+
+func test_wind_up_without_a_jump_stands_back_up() -> void:
+	var body := _body()
+	_run(body, 0.3)
+	var standing_pelvis := _bone_at(body, BodyParts.Bone.PELVIS).y
+	body.wind_up(0.12)
+	_run(body, 0.6)
+	assert_almost_eq(_bone_at(body, BodyParts.Bone.PELVIS).y, standing_pelvis, 0.02)

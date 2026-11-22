@@ -306,6 +306,16 @@ const JUMP_RUN_REACH := {
 	B.R_UPPER_ARM: Vector3(0.6, 0, 0.5), B.R_FOREARM: Vector3(0.7, 0, 0),
 }
 
+## The same bone on the other side of the body (itself for the spine and head).
+static func twin(bone: int) -> int:
+	var name: String = BodyParts.BONE_NAMES[bone]
+	if name.begins_with("L_"):
+		return BodyParts.BONE_NAMES.find("R_" + name.substr(2))
+	if name.begins_with("R_"):
+		return BodyParts.BONE_NAMES.find("L_" + name.substr(2))
+	return bone
+
+
 ## Stepping or falling off an edge without jumping: rising (one knee up) and dropping.
 const AIR_RISE := {
 	B.SPINE: Vector3(-0.12, 0, 0), B.NECK: Vector3(0.1, 0, 0),
