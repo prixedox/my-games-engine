@@ -44,3 +44,37 @@ func test_air_control_reduced() -> void:
 	var ground := FootMotor.step(Vector3.ZERO, Vector3.RIGHT, FootMotor.Gait.RUN, true, false, DT)
 	var air := FootMotor.step(Vector3.ZERO, Vector3.RIGHT, FootMotor.Gait.RUN, false, false, DT)
 	assert_almost_eq(air.x, ground.x * 0.3, 0.001)
+
+
+func test_turn_is_an_arc_that_keeps_speed() -> void:
+	var v := Vector3(0, 0, -4.6)
+	var next := FootMotor.planar(v, Vector3.RIGHT, 4.6, 1.0, DT)
+	assert_almost_eq(next.length(), 4.6, 0.01, "no braking on a right-angle turn")
+	assert_almost_eq(Vector3(0, 0, -1).angle_to(next), FootMotor.TURN_RATE * DT, 0.001, "heading swings at TURN_RATE")
+	for i in 30:
+		v = FootMotor.planar(v, Vector3.RIGHT, 4.6, 1.0, DT)
+	assert_almost_eq(v.normalized().dot(Vector3.RIGHT), 1.0, 0.001, "settles on the new heading")
+
+
+func test_reversal_brakes_then_pivots_without_spinning_at_speed() -> void:
+	var v := Vector3(0, 0, -4.6)
+	for i in 60:
+		v = FootMotor.planar(v, Vector3.BACK, 4.6, 1.0, DT)
+		if v.z > 0.0:
+			assert_lt(v.length(), 4.6, "never flips round still at full speed")
+		elif v.length() >= FootMotor.PIVOT_SPEED:
+			assert_almost_eq(v.normalized().dot(Vector3.FORWARD), 1.0, 0.001, "keeps its heading while braking")
+	assert_gt(v.z, 4.0, "running the other way within a second")
+
+
+func test_standing_start_goes_straight_in_any_direction() -> void:
+	var v := FootMotor.planar(Vector3.ZERO, Vector3.LEFT, 4.6, 1.0, DT)
+	assert_almost_eq(v.normalized().dot(Vector3.LEFT), 1.0, 0.001)
+	assert_almost_eq(v.length(), FootMotor.ACCEL * DT, 0.001)
+
+
+func test_half_stick_aims_for_half_speed() -> void:
+	var v := Vector3.ZERO
+	for i in 60:
+		v = FootMotor.planar(v, Vector3.RIGHT * 0.5, 4.6, 1.0, DT)
+	assert_almost_eq(v.length(), 2.3, 0.01)

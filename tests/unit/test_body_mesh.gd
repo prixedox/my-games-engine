@@ -375,3 +375,37 @@ func test_panic_throws_the_hands_up() -> void:
 			body._process(DT)
 			highest = maxf(highest, _bone_at(body, BodyParts.Bone.L_HAND).y - _bone_at(body, BodyParts.Bone.L_UPPER_ARM).y)
 		assert_gt(highest, 0.0, "seed %d: hands above the shoulders" % seed)
+
+
+## Drives the body's own physics and process ticks while moving it with `move` (time -> position).
+func _drive(body: BodyMesh, move: Callable, seconds: float) -> void:
+	var t := 0.0
+	while t < seconds:
+		t += DT
+		body.global_position = move.call(t)
+		body._physics_process(DT)
+		body._process(DT)
+
+
+func test_leans_into_a_right_turn_and_forward_when_speeding_up() -> void:
+	var turning := _body()
+	# Running a right-hand circle (clockwise from above), facing along the path.
+	_drive(turning, func(t: float) -> Vector3:
+		var a := t * 1.0
+		turning.rotation.y = -a
+		return Vector3(4.0 * (1.0 - cos(a)), 0, -4.0 * sin(a)), 1.5)
+	assert_lt(turning._rot[BodyParts.Bone.SPINE].z, -0.01, "spine rolls to the right, into the turn")
+	# Same speed at the end (4 m/s), one speeding up and one steady: only the first should tip.
+	var starting := _body(1)
+	var steady := _body(1)
+	_drive(starting, func(t: float) -> Vector3: return Vector3(0, 0, -4.0 * t * t), 0.5)
+	_drive(steady, func(t: float) -> Vector3: return Vector3(0, 0, -4.0 * t), 0.5)
+	var extra := starting._rot[BodyParts.Bone.SPINE].x - steady._rot[BodyParts.Bone.SPINE].x
+	assert_lt(extra, -0.02, "tips forward speeding up")
+
+
+func test_a_teleport_does_not_throw_the_body_over() -> void:
+	var body := _body()
+	_drive(body, func(_t: float) -> Vector3: return Vector3.ZERO, 0.2)
+	_drive(body, func(_t: float) -> Vector3: return Vector3(500, 0, 0), 0.2)
+	assert_almost_eq(body._lean_accel.length(), 0.0, 0.001)
