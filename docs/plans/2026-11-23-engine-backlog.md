@@ -9,7 +9,7 @@ Status: [ ] open, [x] done.
 
 ## Bodies and view
 
-- [ ] 1. First-person weapon view: the held weapon, drawn close to the camera from the body's right hand,
+- [x] 1. First-person weapon view: the held weapon, drawn close to the camera from the body's right hand,
       so a gun is visible in first person without the arm filling the screen.
 - [ ] 2. BodyMesh dodge move (a sideways or backwards roll), for Outhold, usable by any game.
 - [ ] 3. BodyMesh patching move (hands to the chest, working), for Outhold's suit patch; it is generic:
@@ -31,3 +31,25 @@ Status: [ ] open, [x] done.
 - [ ] 10. `CarSpecs`, `WeaponSpecs`, `EstateLayout.PICKUP_KINDS`: data the game registers. Hradov registers
        the 1991 set, and Come Up gets a modern set from its own repo.
 - [ ] 11. `PersonTex` / `BodyMesh` clothing: outfits as data the game registers (1991 and modern).
+
+## Outhold's specs (from the voidheim session, 2026-11-23)
+
+- Dodge: Outhold's is a suit-thruster skid: 4.5 m in 0.4 s, 8 directions (backwards from a stand), guarded for
+  the first 0.3 s, works in the air. Pose: a low sidestep or lunge leaning into the travel, not a roll (hard
+  suit). API: `dodge(world_dir, seconds)`, timed by the game.
+- Patch: 1.5 s at half walking speed. Both hands go to the left forearm (right hand sealing over a patch kit),
+  head down. API: `patch(seconds)`.
+- Actions: WASD, jump Space, sprint Shift, walk Alt, use LMB, block RMB, dodge C, lock_on Q+MMB, interact E,
+  eat F, patch H, inventory Tab, build B, remove X, rotate R, production P, ship_build G, system_map M. Wants
+  `InputSetup.register(actions)` so the game owns its list, with nothing city-specific defined unasked.
+- Sound: recipes are code (`VoidSynth.make(name)` renders noise and envelope functions; loops listed apart).
+  Footing surfaces: dust/regolith, rock, snow/ice, metal, shallow water, as a per-surface step bank with
+  pitch jitter.
+- Quality low/medium/high: render scale 0.7/0.85/1.0; shadows off/90 m/140 m; grass share 0.45/0.7/1.0 and
+  radius 45/60/75 m; tree radius 110/140/170 m; SSAO off/on/on; glow, SSIL, soft shadows and volumetric fog
+  only on high. Low must hold frame rate on an Intel UHD 620.
+- Lock-on: yaw only, soft (yaw eases toward the target at 8/s), pitch stays free, the mouse's yaw is ignored
+  while locked, and the body faces the target and strafes. Picking and breaking the lock stay in the game.
+  Ship chase: 16 m arm, pivot one block above the ship, yaw eases to the ship's heading at 4/s, the mouse
+  steers the ship, and the arm ignores the ship's body.
+- Layers: 1 WORLD (terrain, buildings, rocks, ships, pilot capsule), 2 NODES (ore, also on 1), 4 CREATURES.

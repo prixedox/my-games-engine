@@ -34,5 +34,5 @@ Status: 1–4 done on 2026-11-23. Step 5 is each game's work.
 
 ## Later, not now
 
-- A weapon viewmodel (gun drawn close to the camera instead of the body's arm).
+- Hands on the view model (it draws the weapon alone).
 - A head-shaped shadow while the head is hidden.

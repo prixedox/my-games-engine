@@ -23,6 +23,8 @@ var _camera: FollowCamera
 var _crime_log: CrimeLog
 var _enabled := true
 var _held: Node3D
+## The weapon as drawn in first person, under the camera.
+var _view := ViewModel.new()
 var _rng := RandomNumberGenerator.new()
 
 
@@ -35,6 +37,7 @@ func _init() -> void:
 func setup(player: Player, camera: FollowCamera, crime_log: CrimeLog = null) -> void:
 	_player = player
 	_camera = camera
+	camera.camera.add_child(_view)
 	_crime_log = crime_log
 
 
@@ -118,6 +121,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	for state: WeaponState in states.values():
 		state.tick(delta)
+	_show_view()
 	if not _can_act():
 		_set_aim(false)
 		return
@@ -162,6 +166,7 @@ func _attack() -> void:
 		return
 	if spec.kind == &"melee":
 		_player.strike(current)
+		_view.swing()
 		Sfx.at(StringName("swing_%s" % WeaponSpecs.sound_id(current)), _player.chest())
 		var hits := Combat.melee_hits(_player.get_world_3d(), _player.global_position, _player.facing(), spec.reach, exclude)
 		for target in hits:
@@ -171,6 +176,7 @@ func _attack() -> void:
 		fired.emit(current, {hit = hits[0] if not hits.is_empty() else null})
 		return
 	_player.shot()
+	_view.kick()
 	var muzzle := _safe_muzzle(exclude)
 	var aim_point := _crosshair_point(spec.range, exclude)
 	var aim_dir := (aim_point - muzzle).normalized()
@@ -189,6 +195,7 @@ func _attack() -> void:
 ## Lobs the throwable towards the crosshair, a little above it so it carries in an arc.
 func _throw(spec: Dictionary, exclude: Array[RID]) -> void:
 	_player.strike(current)
+	_view.swing()
 	Sfx.at(&"swing_fists", _player.chest())
 	var from := _player.chest() + _player.facing() * 0.5 + Vector3.UP * 0.4
 	var dir := (_crosshair_point(THROW_AIM_M, exclude) - from).normalized()
@@ -271,6 +278,20 @@ func _cone(dir: Vector3, degrees: float) -> Vector3:
 	var axis := dir.cross(Vector3.UP).normalized() if absf(dir.y) < 0.99 else Vector3.RIGHT
 	axis = axis.rotated(dir, _rng.randf() * TAU)
 	return dir.rotated(axis, deg_to_rad(degrees) * sqrt(_rng.randf()))
+
+
+## In first person the weapon is drawn by the view model; the one in the body's hand only casts the shadow.
+func _show_view() -> void:
+	var first := _camera.is_first_person() and not _player.is_driving()
+	_view.visible = first
+	if _view.weapon != current:
+		_view.show_weapon(current)
+	_view.aiming = aiming
+	_view.speed = Vector2(_player.velocity.x, _player.velocity.z).length()
+	if _held:
+		var cast := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if first else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		for g: GeometryInstance3D in _held.find_children("*", "GeometryInstance3D", true, false):
+			g.cast_shadow = cast
 
 
 func _show_held() -> void:
