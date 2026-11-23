@@ -12,7 +12,7 @@ const NAMES: Array[StringName] = [
 	&"impact_dust", &"impact_metal", &"impact_flesh",
 	&"engine_four", &"engine_two", &"tyre_squeal", &"crash_light", &"crash_heavy",
 	&"door_open", &"door_close", &"siren",
-	&"step_asphalt", &"step_pavement", &"step_grass",
+	&"step_asphalt", &"step_pavement", &"step_grass", &"step_dirt", &"step_rock", &"step_snow", &"step_metal", &"step_water",
 	&"traffic", &"rain", &"crickets", &"bird", &"dog", &"tram_bell", &"train",
 	&"explosion", &"glass_break",
 	&"click", &"till", &"sting_title", &"sting_won", &"sting_failed", &"sting_killed", &"sting_caught",
@@ -70,6 +70,11 @@ static func make(name: StringName, seed: int) -> PackedFloat32Array:
 		&"step_asphalt": return _step(rng, 1900.0, 0.0)
 		&"step_pavement": return _step(rng, 1500.0, 0.3)
 		&"step_grass": return _step_grass(rng)
+		&"step_dirt": return _step(rng, 1100.0, 0.7)
+		&"step_rock": return _step(rng, 2500.0, 0.15)
+		&"step_snow": return _step_snow(rng)
+		&"step_metal": return _step_metal(rng)
+		&"step_water": return _step_water(rng)
 		&"traffic": return _traffic(rng)
 		&"rain": return _rain(rng)
 		&"crickets": return _crickets()
@@ -297,6 +302,28 @@ static func _step_grass(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var swish := Synth.envelope(Synth.bandpass(Synth.noise(0.15, rng), 2800.0, 2200.0, 1700.0, 0.8), 0.008, 0.04)
 	var thud := Synth.envelope(Synth.lowpass(Synth.noise(0.08, rng), 300.0), 0.002, 0.02)
 	return Synth.normalize(Synth.mix(swish, thud, 1.2), 0.4)
+
+
+## A foot in snow or on ice crust: a dry squeaking crunch, no click.
+static func _step_snow(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var crunch := Synth.envelope(Synth.bandpass(Synth.noise(0.2, rng), 1800.0, 3200.0, 2400.0, 1.4), 0.012, 0.06)
+	var grain := Synth.envelope(Synth.highpass(Synth.noise(0.12, rng), 4500.0), 0.004, 0.03)
+	var thud := Synth.envelope(Synth.lowpass(Synth.noise(0.08, rng), 250.0), 0.003, 0.02)
+	return Synth.normalize(Synth.mix(Synth.mix(crunch, grain, 0.5, 0.02), thud, 0.8), 0.45)
+
+
+## A boot on a metal deck or plate: the heel's click and a short hollow ring.
+static func _step_metal(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var f := rng.randf_range(0.92, 1.08)
+	var ring := Synth.envelope(Synth.partials(0.25, [430.0 * f, 1120.0 * f, 2310.0 * f], [1.0, 0.5, 0.25]), 0.0005, 0.04)
+	return Synth.normalize(Synth.mix(_step(rng, 2600.0, 0.0), ring, 0.35), 0.5)
+
+
+## A foot in shallow water: a splash and the slosh after it.
+static func _step_water(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var splash := Synth.envelope(Synth.bandpass(Synth.noise(0.3, rng), 500.0, 1300.0, 900.0, 0.7), 0.006, 0.07)
+	var slosh := Synth.envelope(Synth.lowpass(Synth.noise(0.3, rng), 600.0), 0.03, 0.1)
+	return Synth.normalize(Synth.mix(splash, slosh, 0.6, 0.05), 0.45)
 
 
 ## Far-off traffic: a low rumble with a slower wash of tyres over it.
