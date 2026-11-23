@@ -74,3 +74,52 @@ func test_fullscreen_defaults_off_and_round_trips() -> void:
 	var t := Settings.new()
 	assert_eq(t.load(PATH), OK)
 	assert_true(t.fullscreen)
+
+
+func test_quality_defaults_high_clamps_and_round_trips() -> void:
+	var s := Settings.new()
+	assert_eq(s.quality, Settings.Quality.HIGH)
+	s.quality = 9 as Settings.Quality
+	assert_eq(s.quality, Settings.Quality.HIGH)
+	s.quality = Settings.Quality.LOW
+	assert_eq(s.save(PATH), OK)
+	var t := Settings.new()
+	assert_eq(t.load(PATH), OK)
+	assert_eq(t.quality, Settings.Quality.LOW)
+
+
+func test_a_bad_value_is_named_and_the_rest_still_load() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("controls", "mouse_sensitivity", "fast")
+	cfg.set_value("audio", "master_volume", 0.3)
+	assert_eq(cfg.save(PATH), OK)
+	var s := Settings.new()
+	assert_eq(s.load(PATH), OK)
+	assert_eq(s.mouse_sensitivity, 1.0, "kept")
+	assert_almost_eq(s.master_volume, 0.3, 0.0001, "the good value still loads")
+	assert_eq(s.problems.size(), 1)
+	assert_string_contains(s.problems[0], "mouse_sensitivity")
+	assert_string_contains(s.problems[0], PATH)
+
+
+func test_every_quality_level_says_what_it_turns_on() -> void:
+	for q: int in Settings.Quality.values():
+		var l := GraphicsQuality.level(q as Settings.Quality)
+		for key: String in ["render_scale", "shadow_m", "soft_shadows", "ssao", "ssil", "glow", "volumetric_fog"]:
+			assert_true(l.has(key), "level %d has %s" % [q, key])
+
+
+func test_low_quality_drops_shadows_and_scales_down() -> void:
+	var viewport := SubViewport.new()
+	add_child_autofree(viewport)
+	var env := Environment.new()
+	var sun := DirectionalLight3D.new()
+	autofree(sun)
+	GraphicsQuality.apply(Settings.Quality.LOW, viewport, env, sun)
+	assert_almost_eq(viewport.scaling_3d_scale, 0.7, 0.0001)
+	assert_false(sun.shadow_enabled)
+	assert_false(env.ssao_enabled)
+	GraphicsQuality.apply(Settings.Quality.HIGH, viewport, env, sun)
+	assert_true(sun.shadow_enabled)
+	assert_eq(sun.directional_shadow_max_distance, 140.0)
+	assert_true(env.ssil_enabled)

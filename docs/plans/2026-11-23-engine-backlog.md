@@ -20,7 +20,7 @@ Status: [ ] open, [x] done.
 - [x] 4. `InputSetup`: a game can add its own actions and keys and drop the ones it doesn't use, while the
       engine's defaults stay as they are.
 - [x] 5. `Sfx` / `SoundBank` / `SoundGen`: a game registers its own sound recipes and footing surfaces.
-- [ ] 6. `Settings`: graphics quality, and error reporting that names the value and file that failed.
+- [x] 6. `Settings`: graphics quality, and error reporting that names the value and file that failed.
 - [ ] 7. `FollowCamera`: lock-on to a target (Outhold's combat) and a chase view for fast vehicles.
 - [ ] 8. `Layers`: engine layers stay the same, but a game can name its own extra bits without editing
       the engine.
