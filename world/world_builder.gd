@@ -50,6 +50,8 @@ static func build_streamed(layout: EstateLayout) -> Node3D:
 			TownBuilder.row_mesh(b)
 		elif b.kind in IndustryBuilder.KINDS:
 			IndustryBuilder.mesh_for(b)
+		elif b.kind in ModernBuilder.KINDS:
+			ModernBuilder.mesh_for(b)
 	_add_dynamic(world, layout)
 	_group(world, "Cells")
 	return world

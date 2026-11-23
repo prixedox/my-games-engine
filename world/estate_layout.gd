@@ -20,7 +20,7 @@ const SURFACES: Array[StringName] = [&"asphalt", &"cobble", &"concrete", &"grave
 var size := Vector2(400, 400)
 ## {rect: Rect2, floors: int, entrances: int, seed: int}
 var blocks: Array[Dictionary] = []
-## {kind: StringName, rect: Rect2, height: float, seed: int}
+## {kind: StringName, rect: Rect2, height: float, seed: int}; ModernBuilder.KINDS take its spec instead.
 var buildings: Array[Dictionary] = []
 ## {from: Vector2, to: Vector2, width: float, surface: StringName (optional, one of
 ## SURFACES)}, axis-aligned.
@@ -70,9 +70,25 @@ func footprints() -> Array[Dictionary]:
 	return out
 
 
-## True when a circle of `clearance` around `pos` touches no footprint, road or parking lot.
+## Like footprints, but only where nobody can stand: a modern building's courtyard, yard,
+## forecourt or shed floor is left out (ModernBuilder.solid_rects).
+func solid_footprints() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in blocks.size():
+		out.append({name = "block %d" % i, rect = blocks[i].rect})
+	for i in buildings.size():
+		var name := "building %d (%s)" % [i, buildings[i].kind]
+		if not buildings[i].kind in ModernBuilder.KINDS:
+			out.append({name = name, rect = buildings[i].rect})
+			continue
+		for r: Rect2 in ModernBuilder.solid_rects(buildings[i]):
+			out.append({name = name, rect = r})
+	return out
+
+
+## True when a circle of `clearance` around `pos` touches no solid footprint, road or parking lot.
 func is_point_free(pos: Vector2, clearance: float) -> bool:
-	for f: Dictionary in footprints():
+	for f: Dictionary in solid_footprints():
 		if f.rect.grow(clearance).has_point(pos):
 			return false
 	for i in roads.size():
@@ -92,6 +108,11 @@ func validate() -> String:
 		var floors: int = blocks[i].floors
 		if floors < MIN_FLOORS or floors > MAX_FLOORS:
 			return "block %d has %d floors, expected %d..%d" % [i, floors, MIN_FLOORS, MAX_FLOORS]
+	for i in buildings.size():
+		if buildings[i].kind in ModernBuilder.KINDS:
+			var err := ModernBuilder.check(buildings[i])
+			if err != "":
+				return "building %d: %s" % [i, err]
 	for i in feet.size():
 		var f: Dictionary = feet[i]
 		if not bounds.encloses(f.rect):
@@ -104,7 +125,7 @@ func validate() -> String:
 				return "%s overlaps road %d (including %.0f m clearance): move it off the road" % [f.name, r, ROAD_CLEARANCE]
 	for i in props.size():
 		var p: Dictionary = props[i]
-		for f: Dictionary in feet:
+		for f: Dictionary in solid_footprints():
 			if f.rect.has_point(p.pos):
 				return "prop %d (%s) at %s is inside %s" % [i, p.kind, p.pos, f.name]
 		for r in roads.size():
@@ -153,7 +174,7 @@ func validate() -> String:
 func is_walkable(pos: Vector2) -> bool:
 	if not Rect2(Vector2.ZERO, size).grow(-EDGE_MARGIN).has_point(pos):
 		return false
-	for f: Dictionary in footprints():
+	for f: Dictionary in solid_footprints():
 		if f.rect.grow(0.3).has_point(pos):
 			return false
 	for road: Dictionary in roads:
