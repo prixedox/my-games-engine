@@ -105,3 +105,13 @@ clothes) and exports it skinned to the engine's 17 bones, so motion capture and 
 unchanged; its header has the command. It needs MPFB installed in Blender and the MakeHuman asset packs
 unpacked into one folder. MakeHuman's base mesh, rig weights and the asset packs used are CC0; MPFB's code is
 GPL but is only run as a tool and nothing of it ships.
+
+## Today's buildings
+
+Besides the estate's panel blocks and the old town, `EstateLayout.buildings` takes today's city kinds
+(`ModernBuilder.KINDS`), each `{kind, rect, front, seed}` with `front` the street side:
+`modern_block` (a perimeter block of `floors` 3 to 8 round a courtyard, with shops all round and a gateway in
+the front), `motel`, `car_wash`, `workshop` (a car drives in; `ModernBuilder.set_roller_door` shuts it),
+`scrapyard` and `car_dealer` (its lot is the layout's own `parking` and parked cars). `ModernBuilder.check`
+says what a spec lacks, and `validate` reports it. Courtyards, yards, sheds and forecourts are walkable, so
+props, pickups and places can go inside them; pave a courtyard with an `areas` entry.
