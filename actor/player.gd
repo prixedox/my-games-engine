@@ -28,6 +28,7 @@ var first_person := false:
 	set(v):
 		first_person = v
 		_body.head_hidden = v
+		_body.aim_pose = _aiming and not v
 
 var _input_enabled := true
 var _driving := false
@@ -118,7 +119,8 @@ func is_driving() -> bool:
 ## Aiming turns the body to face where the camera looks and raises the gun arm.
 func set_aiming(on: bool) -> void:
 	_aiming = on
-	_body.aim_pose = on
+	# In first person the view model holds the weapon up; raised arms would fill the view beneath it.
+	_body.aim_pose = on and not first_person
 
 
 ## What the right hand holds, for the stance when aiming.
