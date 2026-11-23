@@ -9,16 +9,19 @@ extends RefCounted
 ## forward and back, in metres. `style`: bumper (&"chrome" or &"black"), headlamps (&"round" or
 ## &"rect"), rear doors drawn, wheel rim and hub colours and bolt holes, tail lamp lens size, grille
 ## (&"slats", &"bars" or &"badge" for a rear-engined nose), louvres on the rear deck, a rear wiper,
-## and a white roof left unpainted.
+## a white roof left unpainted, the paint (a TexCache kind: &"car_paint" for 1991's, &"car_paint_modern")
+## and the rim's radius inside the 0.3 m tyre (bigger: a thinner tyre wall). Bumpers can also be &"body"
+## (painted, today's look) and headlamps &"slim". `shape.shoulder` rounds the body's top edge (m).
 
 const KINDS: Array[StringName] = [&"lidovka", &"hranatka", &"dvoutaktka"]
 const REQUIRED_KEYS: Array[String] = [
 	"name", "mass", "top_speed", "engine_force", "reverse_speed", "drive", "engine",
 	"body", "cabin", "cabin_offset", "wheelbase", "track", "smoke_tint", "shape", "style",
 ]
-const SHAPE_KEYS: Array[String] = ["nose_drop", "nose_len", "tail_drop", "tail_len", "screen", "rear_screen"]
+const SHAPE_KEYS: Array[String] = ["nose_drop", "nose_len", "tail_drop", "tail_len", "screen", "rear_screen", "shoulder"]
 const STYLE_KEYS: Array[String] = [
 	"bumper", "head", "rear_doors", "rim", "hub", "holes", "tail", "grille", "deck_louvres", "rear_wiper", "white_roof",
+	"paint", "rim_radius",
 ]
 
 const _SPECS := {
@@ -27,10 +30,11 @@ const _SPECS := {
 		name = "Lidovka", mass = 900.0, top_speed = 36.0, engine_force = 4200.0, reverse_speed = 6.0,
 		drive = &"rear", body = Vector3(1.6, 0.75, 4.2), cabin = Vector3(1.45, 0.6, 2.0), cabin_offset = -0.1,
 		wheelbase = 2.4, track = 1.3, smoke_tint = Color("8a8a8a"), engine = &"four",
-		shape = {nose_drop = 0.3, nose_len = 0.55, tail_drop = 0.25, tail_len = 0.5, screen = 0.45, rear_screen = 0.4},
+		shape = {nose_drop = 0.3, nose_len = 0.55, tail_drop = 0.25, tail_len = 0.5, screen = 0.45, rear_screen = 0.4, shoulder = 0.12},
 		style = {
 			bumper = &"chrome", head = &"round", rear_doors = true, rim = Color("b4b6b8"), hub = Color("e0e2e4"), holes = 6,
 			tail = Vector2(0.12, 0.2), grille = &"badge", deck_louvres = true, rear_wiper = false, white_roof = false,
+			paint = &"car_paint", rim_radius = 0.205,
 		},
 	},
 	# Boxy front-drive hatchback, the new car everyone wanted.
@@ -38,10 +42,11 @@ const _SPECS := {
 		name = "Hranatka", mass = 920.0, top_speed = 40.0, engine_force = 4600.0, reverse_speed = 6.0,
 		drive = &"front", body = Vector3(1.62, 0.75, 3.8), cabin = Vector3(1.5, 0.62, 2.2), cabin_offset = 0.35,
 		wheelbase = 2.45, track = 1.4, smoke_tint = Color("8a8a8a"), engine = &"four",
-		shape = {nose_drop = 0.22, nose_len = 0.3, tail_drop = 0.12, tail_len = 0.2, screen = 0.5, rear_screen = 0.12},
+		shape = {nose_drop = 0.22, nose_len = 0.3, tail_drop = 0.12, tail_len = 0.2, screen = 0.5, rear_screen = 0.12, shoulder = 0.12},
 		style = {
 			bumper = &"black", head = &"rect", rear_doors = true, rim = Color("8e9092"), hub = Color("1e1e1e"), holes = 4,
 			tail = Vector2(0.32, 0.12), grille = &"slats", deck_louvres = false, rear_wiper = true, white_roof = false,
+			paint = &"car_paint", rim_radius = 0.205,
 		},
 	},
 	# Small two-stroke saloon with a blue-grey exhaust.
@@ -49,10 +54,11 @@ const _SPECS := {
 		name = "Dvoutaktka", mass = 650.0, top_speed = 30.0, engine_force = 2600.0, reverse_speed = 5.0,
 		drive = &"rear", body = Vector3(1.5, 0.7, 3.5), cabin = Vector3(1.38, 0.6, 1.8), cabin_offset = 0.05,
 		wheelbase = 2.0, track = 1.2, smoke_tint = Color("7f8fa8"), engine = &"two",
-		shape = {nose_drop = 0.35, nose_len = 0.6, tail_drop = 0.3, tail_len = 0.45, screen = 0.4, rear_screen = 0.3},
+		shape = {nose_drop = 0.35, nose_len = 0.6, tail_drop = 0.3, tail_len = 0.45, screen = 0.4, rear_screen = 0.3, shoulder = 0.12},
 		style = {
 			bumper = &"chrome", head = &"round", rear_doors = false, rim = Color("d6cfb8"), hub = Color("c8cacc"), holes = 4,
 			tail = Vector2(0.17, 0.1), grille = &"bars", deck_louvres = false, rear_wiper = false, white_roof = true,
+			paint = &"car_paint", rim_radius = 0.205,
 		},
 	},
 }
@@ -105,6 +111,12 @@ static func validate(spec: Dictionary) -> String:
 			return "car spec %s style is missing '%s'" % [spec.name, key]
 	if not spec.engine in [&"four", &"two"]:
 		return "car %s engine '%s' is not &\"four\" or &\"two\"" % [spec.name, spec.engine]
+	if not spec.style.bumper in [&"chrome", &"black", &"body"]:
+		return "car %s bumper '%s' is not &\"chrome\", &\"black\" or &\"body\"" % [spec.name, spec.style.bumper]
+	if not spec.style.head in [&"round", &"rect", &"slim"]:
+		return "car %s headlamps '%s' are not &\"round\", &\"rect\" or &\"slim\"" % [spec.name, spec.style.head]
+	if spec.style.rim_radius < 0.15 or spec.style.rim_radius > 0.26:
+		return "car %s rim radius %.3f m is outside 0.15..0.26 (the tyre is 0.3)" % [spec.name, spec.style.rim_radius]
 	if not spec.style.grille in [&"slats", &"bars", &"badge"]:
 		return "car %s grille '%s' is not &\"slats\", &\"bars\" or &\"badge\"" % [spec.name, spec.style.grille]
 	if spec.mass < 400.0 or spec.mass > 2500.0:

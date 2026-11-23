@@ -5,7 +5,7 @@ extends RefCounted
 
 const KINDS: Array[StringName] = [
 	&"panel_facade", &"panel_side", &"asphalt", &"pavement", &"concrete", &"grass",
-	&"brick", &"garage_door", &"tracksuit", &"bark", &"leaves", &"shop_sign", &"car_paint", &"coat", &"denim", &"police_paint", &"uniform", &"panel_facade_lit",
+	&"brick", &"garage_door", &"tracksuit", &"bark", &"leaves", &"shop_sign", &"car_paint", &"car_paint_modern", &"coat", &"denim", &"police_paint", &"uniform", &"panel_facade_lit",
 	&"number_plate",
 	&"grass_tuft", &"ground_decals", &"litter", &"worn_path", &"light_pool", &"posters", &"graffiti",
 	&"cobbles", &"gravel", &"rail_bed",
@@ -46,6 +46,10 @@ const CURTAINS: Array[Color] = [
 ## Period car colours: beige, light blue, red, white, ochre, mint.
 const PAINT_COLORS: Array[Color] = [
 	Color("c9b48a"), Color("8fb0c8"), Color("a8322a"), Color("e0ddd2"), Color("c08a2a"), Color("9cc4a4"),
+]
+## Today's car colours: greys, silver, black, white, dark blue, a deep red; clean, no rust.
+const MODERN_PAINTS: Array[Color] = [
+	Color("8c9094"), Color("c4c8cc"), Color("1c1d20"), Color("eceeee"), Color("1f2d4a"), Color("4a4f56"), Color("6a1820"),
 ]
 const COATS: Array[Color] = [Color("3a3a44"), Color("4a3a2e"), Color("3c4636"), Color("5a5a5a"), Color("6b5440")]
 const TRACKSUITS: Array[Color] = [
@@ -89,6 +93,7 @@ static func make(kind: StringName, seed: int) -> Image:
 		&"leaves": img = _leaves(rng)
 		&"shop_sign": img = _shop_sign(rng, SIGN_TEXTS[seed % SIGN_TEXTS.size()])
 		&"car_paint": img = _car_paint(rng, PAINT_COLORS[seed % PAINT_COLORS.size()])
+		&"car_paint_modern": img = _speckle(rng, 128, MODERN_PAINTS[seed % MODERN_PAINTS.size()], 0.012, 0.01)
 		&"coat": img = _coat(rng, COATS[seed % COATS.size()])
 		&"denim": img = _denim(rng)
 		&"police_paint": img = _police_paint(rng)
