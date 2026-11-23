@@ -136,3 +136,17 @@ func test_give_way_triangle_points_down() -> void:
 			assert_eq(lows, verts.size() / 3, "one corner at the bottom, in every triangle")
 			return
 	fail_test("no white face on the give-way sign")
+
+
+func test_a_market_stall_canopy_stops_the_camera_but_not_a_walker() -> void:
+	var stall := PropBuilder.build({kind = &"market_stall", pos = Vector2.ZERO, rot = 0.0, seed = 0})
+	autofree(stall)
+	var canopy := false
+	var at_head := false
+	for shape: CollisionShape3D in stall.find_children("*", "CollisionShape3D", true, false):
+		var half: Vector3 = (shape.shape as BoxShape3D).size / 2.0
+		var box := AABB(shape.position - half, half * 2.0)
+		canopy = canopy or box.has_point(Vector3(0, 2.4, -0.5))
+		at_head = at_head or box.has_point(Vector3(0, Player.HEIGHT, -0.5))
+	assert_true(canopy, "the spring arm meets the canopy")
+	assert_false(at_head, "someone standing under it fits")
