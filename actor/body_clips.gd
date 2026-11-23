@@ -56,13 +56,13 @@ const CROSS_OUT := {
 
 ## A left jab: a short cock back, a fast straight arm, back to the guard.
 const JAB := {
-	bones = UPPER_BONES, length = 0.45, fade_in = 0.05, fade_out = 0.14,
+	bones = UPPER_BONES, length = 0.45, fade_in = 0.05, fade_out = 0.14, contact = 0.11,
 	keys = [[0.0, GUARD], [0.04, JAB_COCK], [0.11, JAB_OUT], [0.17, JAB_OUT], [0.34, GUARD]],
 }
 
 ## A right cross: the hips and shoulders turn through to put weight behind the fist.
 const CROSS := {
-	bones = UPPER_BONES, length = 0.45, fade_in = 0.05, fade_out = 0.14,
+	bones = UPPER_BONES, length = 0.45, fade_in = 0.05, fade_out = 0.14, contact = 0.13,
 	keys = [[0.0, GUARD], [0.05, CROSS_COCK], [0.13, CROSS_OUT], [0.19, CROSS_OUT], [0.38, GUARD]],
 }
 
@@ -86,8 +86,106 @@ const BAT_FOLLOW := {
 
 ## A two-handed bat swing from over the right shoulder, across, round to the left.
 const BAT_SWING := {
-	bones = UPPER_BONES, length = 0.72, fade_in = 0.06, fade_out = 0.24,
+	bones = UPPER_BONES, length = 0.72, fade_in = 0.06, fade_out = 0.24, contact = 0.17,
 	keys = [[0.0, BAT_WIND], [0.09, BAT_WIND], [0.17, BAT_HIT], [0.32, BAT_FOLLOW], [0.44, BAT_FOLLOW]],
+}
+
+## The tool cocked by the left shoulder, the body wound to the left, the free arm low.
+const BACK_WIND := {
+	B.PELVIS: Vector3(0, 0.15, 0), B.SPINE: Vector3(-0.08, 0.3, 0), B.CHEST: Vector3(0, 0.5, 0), B.NECK: Vector3(0, -0.4, 0), B.HEAD: Vector3(0, -0.35, 0),
+	B.R_UPPER_ARM: Vector3(1.1, 1.1, 0), B.R_FOREARM: Vector3(1.6, 0, 0), B.R_HAND: Vector3(0.5, 0, -0.8),
+	B.L_UPPER_ARM: Vector3(0.2, 0, -0.3), B.L_FOREARM: Vector3(0.5, 0, 0),
+}
+
+const BACK_HIT := {
+	B.PELVIS: Vector3(0, -0.05, 0), B.SPINE: Vector3(-0.1, -0.1, 0), B.CHEST: Vector3(0, -0.2, 0), B.NECK: Vector3(0, 0.15, 0), B.HEAD: Vector3(0, 0.15, 0),
+	B.R_UPPER_ARM: Vector3(1.4, -0.3, 0.1), B.R_FOREARM: Vector3(0.2, 0, 0), B.R_HAND: Vector3(0, 0, 0),
+	B.L_UPPER_ARM: Vector3(-0.1, 0, -0.35), B.L_FOREARM: Vector3(0.6, 0, 0),
+}
+
+const BACK_FOLLOW := {
+	B.PELVIS: Vector3(0, -0.2, 0), B.SPINE: Vector3(-0.08, -0.3, 0), B.CHEST: Vector3(0, -0.5, 0), B.NECK: Vector3(0, 0.4, 0), B.HEAD: Vector3(0, 0.35, 0),
+	B.R_UPPER_ARM: Vector3(1.0, -0.9, 0.5), B.R_FOREARM: Vector3(0.4, 0, 0), B.R_HAND: Vector3(0, 0, 0.9),
+	B.L_UPPER_ARM: Vector3(-0.25, 0, -0.4), B.L_FOREARM: Vector3(0.6, 0, 0),
+}
+
+## Combo step 1: a one-handed back-swing returning across the body from left to right.
+const BACKHAND := {
+	bones = UPPER_BONES, length = 0.55, fade_in = 0.06, fade_out = 0.2, contact = 0.18,
+	keys = [[0.0, BACK_WIND], [0.08, BACK_WIND], [0.18, BACK_HIT], [0.3, BACK_FOLLOW], [0.38, BACK_FOLLOW]],
+}
+
+## The tool raised above and behind the head in the right hand, the left arm out in front.
+const CHOP_WIND := {
+	B.SPINE: Vector3(0.12, 0, 0), B.CHEST: Vector3(0.05, -0.1, 0), B.NECK: Vector3(-0.08, 0.05, 0),
+	B.R_UPPER_ARM: Vector3(2.8, 0.2, 0.2), B.R_FOREARM: Vector3(1.3, 0, 0), B.R_HAND: Vector3(-0.2, 0, 0),
+	B.L_UPPER_ARM: Vector3(1.0, -0.3, 0), B.L_FOREARM: Vector3(1.2, 0, 0),
+}
+
+const CHOP_HIT := {
+	B.SPINE: Vector3(-0.35, 0, 0), B.CHEST: Vector3(-0.15, 0.1, 0), B.NECK: Vector3(0.25, 0, 0), B.HEAD: Vector3(0.1, 0, 0),
+	B.R_UPPER_ARM: Vector3(1.3, 0.15, 0.05), B.R_FOREARM: Vector3(0.3, 0, 0), B.R_HAND: Vector3(0.2, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.2, 0, -0.3), B.L_FOREARM: Vector3(0.6, 0, 0),
+}
+
+const CHOP_FOLLOW := {
+	B.SPINE: Vector3(-0.45, 0, 0), B.CHEST: Vector3(-0.15, 0.1, 0), B.NECK: Vector3(0.35, 0, 0), B.HEAD: Vector3(0.1, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.6, 0.15, 0.05), B.R_FOREARM: Vector3(0.3, 0, 0), B.R_HAND: Vector3(0.3, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.1, 0, -0.35), B.L_FOREARM: Vector3(0.6, 0, 0),
+}
+
+## Combo step 2: a one-handed overhead chop.
+const CHOP := {
+	bones = UPPER_BONES, length = 0.6, fade_in = 0.06, fade_out = 0.2, contact = 0.24,
+	keys = [[0.0, CHOP_WIND], [0.14, CHOP_WIND], [0.24, CHOP_HIT], [0.34, CHOP_FOLLOW], [0.42, CHOP_FOLLOW]],
+}
+
+## A tool's swings in combo order: strike(weapon, step) plays step % 3.
+const TOOL_COMBO: Array[Dictionary] = [BAT_SWING, BACKHAND, CHOP]
+
+## Both hands on the tool, drawn up behind the head and leaning back: the heavy blow's hold.
+const HEAVY_WIND := {
+	B.SPINE: Vector3(0.2, 0, 0), B.CHEST: Vector3(0.1, 0, 0), B.NECK: Vector3(-0.15, 0, 0),
+	B.R_UPPER_ARM: Vector3(2.7, 0.3, 0.1), B.R_FOREARM: Vector3(1.6, 0, 0), B.R_HAND: Vector3(-0.4, 0, 0),
+	B.L_UPPER_ARM: Vector3(2.7, -0.3, -0.1), B.L_FOREARM: Vector3(1.6, 0, 0), B.L_HAND: Vector3(-0.4, 0, 0),
+}
+
+const HEAVY_HIT := {
+	B.SPINE: Vector3(-0.5, 0, 0), B.CHEST: Vector3(-0.2, 0, 0), B.NECK: Vector3(0.35, 0, 0), B.HEAD: Vector3(0.1, 0, 0),
+	B.R_UPPER_ARM: Vector3(1.2, 0.3, 0), B.R_FOREARM: Vector3(0.25, 0, 0), B.R_HAND: Vector3(0.3, 0, 0),
+	B.L_UPPER_ARM: Vector3(1.2, -0.3, 0), B.L_FOREARM: Vector3(0.25, 0, 0), B.L_HAND: Vector3(0.3, 0, 0),
+}
+
+const HEAVY_FOLLOW := {
+	B.SPINE: Vector3(-0.6, 0, 0), B.CHEST: Vector3(-0.2, 0, 0), B.NECK: Vector3(0.45, 0, 0), B.HEAD: Vector3(0.1, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.5, 0.3, 0), B.R_FOREARM: Vector3(0.3, 0, 0), B.R_HAND: Vector3(0.3, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.5, -0.3, 0), B.L_FOREARM: Vector3(0.3, 0, 0), B.L_HAND: Vector3(0.3, 0, 0),
+}
+
+## The heavy blow let go: a two-handed chop straight down from HEAVY_WIND.
+const HEAVY_CHOP := {
+	bones = UPPER_BONES, length = 0.7, fade_in = 0.03, fade_out = 0.24, contact = 0.16,
+	keys = [[0.0, HEAVY_WIND], [0.06, HEAVY_WIND], [0.16, HEAVY_HIT], [0.28, HEAVY_FOLLOW], [0.42, HEAVY_FOLLOW]],
+}
+
+## Guarding with a tool: held across the chest in both hands, a little crouched behind it.
+const TOOL_GUARD := {
+	B.SPINE: Vector3(-0.12, 0, 0), B.NECK: Vector3(0.08, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.75, 0.2, 0.3), B.R_FOREARM: Vector3(1.6, 0, 0), B.R_HAND: Vector3(0, 0, -1.2),
+	B.L_UPPER_ARM: Vector3(0.75, -0.2, -0.3), B.L_FOREARM: Vector3(1.6, 0, 0),
+}
+
+## The guard punched out and up into the blow.
+const TOOL_DEFLECT := {
+	B.SPINE: Vector3(-0.02, 0.15, 0), B.CHEST: Vector3(0, 0.1, 0), B.NECK: Vector3(0, -0.1, 0),
+	B.R_UPPER_ARM: Vector3(1.35, 0.2, 0.25), B.R_FOREARM: Vector3(0.9, 0, 0), B.R_HAND: Vector3(0, 0, -1.2),
+	B.L_UPPER_ARM: Vector3(1.35, -0.2, -0.25), B.L_FOREARM: Vector3(0.9, 0, 0),
+}
+
+## A parry: the guard snaps out into the blow and comes back.
+const DEFLECT := {
+	bones = UPPER_BONES, length = 0.32, fade_in = 0.03, fade_out = 0.12, strike = false,
+	keys = [[0.0, TOOL_GUARD], [0.06, TOOL_DEFLECT], [0.12, TOOL_DEFLECT], [0.24, TOOL_GUARD]],
 }
 
 ## Pistol in both hands at shoulder height; the aim pitch is added on top.
@@ -148,17 +246,17 @@ const RELOAD_SHELLS := {
 
 ## Break, two shells from the pocket, in, snap shut.
 const RELOAD_SHOTGUN := {
-	bones = UPPER_BONES, length = 2.4, fade_in = 0.15, fade_out = 0.3, strike = false,
+	bones = UPPER_BONES, length = 2.4, fade_in = 0.15, fade_out = 0.3, strike = false, reload = true,
 	keys = [[0.0, CARRY_SHOTGUN], [0.3, RELOAD_BROKEN], [0.7, RELOAD_SHELLS], [1.1, RELOAD_SHELLS],
 		[1.5, RELOAD_BROKEN], [1.9, RELOAD_BROKEN], [2.1, RELOAD_HOLD]],
 }
 ## Magazine out, a fresh one from the belt, in, and the bolt racked.
 const RELOAD_MAG := {
-	bones = UPPER_BONES, length = 1.4, fade_in = 0.12, fade_out = 0.25, strike = false,
+	bones = UPPER_BONES, length = 1.4, fade_in = 0.12, fade_out = 0.25, strike = false, reload = true,
 	keys = [[0.0, RELOAD_HOLD], [0.3, RELOAD_POCKET], [0.6, RELOAD_POCKET], [0.85, RELOAD_HOLD], [1.1, RELOAD_HOLD]],
 }
 const RELOAD_PISTOL := {
-	bones = UPPER_BONES, length = 1.6, fade_in = 0.12, fade_out = 0.25, strike = false,
+	bones = UPPER_BONES, length = 1.6, fade_in = 0.12, fade_out = 0.25, strike = false, reload = true,
 	keys = [[0.0, RELOAD_HOLD], [0.35, RELOAD_POCKET], [0.7, RELOAD_POCKET], [0.95, RELOAD_HOLD], [1.3, RELOAD_HOLD]],
 }
 
@@ -348,6 +446,24 @@ const PATCH := {
 	B.NECK: Vector3(-0.35, 0, 0), B.HEAD: Vector3(-0.35, 0, 0), B.SPINE: Vector3(-0.08, 0, 0),
 	B.L_UPPER_ARM: Vector3(0.25, -0.5, 0.1), B.L_FOREARM: Vector3(1.4, 0, 0), B.L_HAND: Vector3(0, 0, 0),
 	B.R_UPPER_ARM: Vector3(0.45, 0.6, -0.1), B.R_FOREARM: Vector3(1.5, 0, 0), B.R_HAND: Vector3(0.2, 0, 0),
+}
+
+
+## A broken guard: thrown back onto the right foot, the chest tipped back, arms flung wide.
+const STUMBLE := {
+	B.SPINE: Vector3(0.3, 0, 0), B.CHEST: Vector3(0.15, 0, 0), B.NECK: Vector3(-0.15, 0, 0), B.HEAD: Vector3(-0.1, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.6, 0, -0.9), B.L_FOREARM: Vector3(0.5, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.6, 0, 0.9), B.R_FOREARM: Vector3(0.5, 0, 0),
+	B.R_THIGH: Vector3(-0.3, 0, 0.05), B.R_SHIN: Vector3(-0.1, 0, 0), B.R_FOOT: Vector3(0.3, 0, 0),
+	B.L_THIGH: Vector3(0.3, 0, -0.05), B.L_SHIN: Vector3(-0.55, 0, 0), B.L_FOOT: Vector3(0.25, 0, 0),
+}
+## Dazed: knees soft, arms hanging loose and the head down; BodyMesh sways it from side to side.
+const DAZED := {
+	B.SPINE: Vector3(-0.08, 0, 0), B.NECK: Vector3(-0.2, 0, 0), B.HEAD: Vector3(-0.15, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.15, 0, -0.25), B.L_FOREARM: Vector3(0.3, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.15, 0, 0.25), B.R_FOREARM: Vector3(0.3, 0, 0),
+	B.L_THIGH: Vector3(0.2, 0, -0.05), B.L_SHIN: Vector3(-0.4, 0, 0), B.L_FOOT: Vector3(0.2, 0, 0),
+	B.R_THIGH: Vector3(0.2, 0, 0.05), B.R_SHIN: Vector3(-0.4, 0, 0), B.R_FOOT: Vector3(0.2, 0, 0),
 }
 
 
