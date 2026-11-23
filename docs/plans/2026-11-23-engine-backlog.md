@@ -21,8 +21,8 @@ Status: [ ] open, [x] done.
       engine's defaults stay as they are.
 - [x] 5. `Sfx` / `SoundBank` / `SoundGen`: a game registers its own sound recipes and footing surfaces.
 - [x] 6. `Settings`: graphics quality, and error reporting that names the value and file that failed.
-- [ ] 7. `FollowCamera`: lock-on to a target (Outhold's combat) and a chase view for fast vehicles.
-- [ ] 8. `Layers`: engine layers stay the same, but a game can name its own extra bits without editing
+- [x] 7. `FollowCamera`: lock-on to a target (Outhold's combat) and a chase view for fast vehicles.
+- [x] 8. `Layers`: engine layers stay the same, but a game can name its own extra bits without editing (no code needed: documented in `Layers`)
       the engine.
 - [ ] 9. `TexGen`: a game can register its own texture recipes in the cache.
 

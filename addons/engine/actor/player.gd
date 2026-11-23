@@ -30,6 +30,9 @@ var first_person := false:
 		_body.head_hidden = v
 		_body.aim_pose = _aiming and not v
 
+## Faces the view and strafes, as in first person, while seen from behind: a lock-on.
+var strafing := false
+
 var _input_enabled := true
 var _driving := false
 var _aiming := false
@@ -207,7 +210,7 @@ func _physics_process(delta: float) -> void:
 	_still_in_air_s = _still_in_air_s + delta if still and not is_on_floor() else 0.0
 	_body.airborne = not is_on_floor() and _still_in_air_s < WEDGED_S
 	_body.vertical_speed = velocity.y
-	if (_aiming or first_person) and camera_yaw_source:
+	if (_aiming or first_person or strafing) and camera_yaw_source:
 		_body.rotation.y = camera_yaw_source.global_rotation.y
 	elif wish != Vector3.ZERO:
 		# Face where the body is going, not where the stick points: a reversal plants, then turns.

@@ -31,6 +31,11 @@ const AIM_HEIGHT := 1.55
 const AIM_ARM := 2.2
 const AIM_SHOULDER := 0.6
 
+## Locked on, the view's yaw eases toward the target this fast (1/s); pitch stays the player's.
+const LOCK_RATE := 8.0
+## Chasing a vehicle, the view's yaw eases behind its heading this fast (1/s) and the mouse is left to steer it.
+const CHASE_RATE := 4.0
+
 ## First person: look nearly straight up and down; aiming zooms in a little instead of moving the view.
 const FP_PITCH_MIN_DEG := -85.0
 const FP_PITCH_MAX_DEG := 85.0
@@ -74,6 +79,9 @@ var _eyes: Player
 var _fp_aim := false
 ## The eyes relative to the feet in the view's yaw frame, eased; INF until the first frame.
 var _eye_offset := Vector3.INF
+var _lock: Node3D
+var _chasing := false
+var _chase_excluded: RID
 
 
 func _init() -> void:
@@ -139,6 +147,7 @@ func first_person(player: Player) -> void:
 
 ## Back behind the player (or whatever `follow` is given next), the arm at its on-foot length.
 func third_person() -> void:
+	stop_chase()
 	if _eyes:
 		_eyes.first_person = false
 	_eyes = null
@@ -159,6 +168,44 @@ func set_profile(height: float, arm_length: float) -> void:
 	_arm.spring_length = arm_length
 
 
+## Keeps the view turned toward `target` (yaw only): the mouse still aims up and down. The game picks
+## the target and breaks the lock (range, death); a freed target breaks it on its own.
+func lock_on(target: Node3D) -> void:
+	_lock = target
+
+
+func release_lock() -> void:
+	_lock = null
+
+
+func is_locked() -> bool:
+	return _lock != null and is_instance_valid(_lock)
+
+
+## Follows `vehicle` from behind at `height` above it and `arm_length` back, swinging round to its
+## heading; the mouse no longer turns the view, so the game can steer with it. The arm passes through
+## the vehicle's own body. `stop_chase` (or `third_person`) ends it.
+func chase(vehicle: Node3D, height: float, arm_length: float) -> void:
+	stop_chase()
+	follow(vehicle)
+	set_profile(height, arm_length)
+	_chasing = true
+	if vehicle is CollisionObject3D:
+		_chase_excluded = (vehicle as CollisionObject3D).get_rid()
+		_arm.add_excluded_object(_chase_excluded)
+
+
+func stop_chase() -> void:
+	if _chase_excluded.is_valid():
+		_arm.remove_excluded_object(_chase_excluded)
+	_chase_excluded = RID()
+	_chasing = false
+
+
+func is_chasing() -> bool:
+	return _chasing
+
+
 ## Knocks the view: 0.2 for a pistol shot, 1.0 for a crash. Adds up to a cap of 1.
 func shake(amount: float) -> void:
 	_trauma = minf(_trauma + amount, 1.0)
@@ -171,8 +218,11 @@ static func fov_for_speed(speed: float) -> float:
 
 ## Mouse motion in pixels: right turns right, down looks down.
 func look(relative: Vector2) -> void:
+	if _chasing:
+		return
 	_idle_s = 0.0
-	yaw -= relative.x * MOUSE_RADIANS_PER_PIXEL * sensitivity
+	if not is_locked():
+		yaw -= relative.x * MOUSE_RADIANS_PER_PIXEL * sensitivity
 	pitch -= relative.y * MOUSE_RADIANS_PER_PIXEL * sensitivity
 
 
@@ -196,6 +246,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_turn_to_lock(delta)
 	if _target == null or is_first_person():
 		return
 	var goal := _target.global_position + Vector3.UP * target_height
@@ -205,9 +256,23 @@ func _physics_process(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, fov_for_speed(speed), 1.0 - exp(-FOV_RATE * delta))
 	_shake(delta)
 	_idle_s += delta
-	if auto_align and _idle_s >= ALIGN_IDLE_S and speed > ALIGN_MIN_SPEED:
+	if _chasing:
+		yaw += angle_difference(yaw, _target.global_rotation.y) * (1.0 - exp(-CHASE_RATE * delta))
+	elif auto_align and _idle_s >= ALIGN_IDLE_S and speed > ALIGN_MIN_SPEED:
 		var behind := _target.global_rotation.y
 		yaw += clampf(angle_difference(yaw, behind), -ALIGN_RATE * delta, ALIGN_RATE * delta)
+
+
+func _turn_to_lock(delta: float) -> void:
+	if _lock == null:
+		return
+	if not is_instance_valid(_lock):
+		_lock = null
+		return
+	var to := _lock.global_position - global_position
+	if Vector2(to.x, to.z).length_squared() < 1e-4:
+		return
+	yaw += angle_difference(yaw, atan2(-to.x, -to.z)) * (1.0 - exp(-LOCK_RATE * delta))
 
 
 func _shake(delta: float) -> void:
