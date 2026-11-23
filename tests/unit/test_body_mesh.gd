@@ -720,3 +720,14 @@ func test_starting_to_run_from_a_stand_eases_the_arms_into_the_stride() -> void:
 	# The first eased step of the speed swung the arm half into the stride in one frame:
 	# about 90 m/s2 at this body's hand (250 on a made person); eased, under 30.
 	assert_lt(worst, 60.0, "peak hand acceleration against the chest, m/s2")
+
+
+func test_a_walking_body_animates_in_well_under_a_millisecond() -> void:
+	var body := _body()
+	body.set_speed(1.4)
+	_run(body, 0.2)
+	var t := Time.get_ticks_usec()
+	_run(body, 1.0)
+	# Re-loading the gait clips every frame once cost 12 ms a body, and a street of
+	# pedestrians brought the game to a crawl. Loose bound: CI machines vary.
+	assert_lt((Time.get_ticks_usec() - t) / 60.0, 1000.0, "microseconds per frame")
