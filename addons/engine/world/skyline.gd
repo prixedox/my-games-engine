@@ -19,6 +19,8 @@ static func build(layout: EstateLayout) -> Node3D:
 			_row(town, b)
 		elif b.kind in IndustryBuilder.KINDS:
 			_works(works, b)
+		elif b.kind in ModernBuilder.KINDS:
+			_modern(town, b)
 	for part: Array in [["Town", town], ["Works", works]]:
 		if (part[1] as Dictionary).is_empty():
 			continue
@@ -93,3 +95,29 @@ static func _works(tools: Dictionary, spec: Dictionary) -> void:
 	var tint: Color = IndustryBuilder.SHEETING[posmod(spec.seed, IndustryBuilder.SHEETING.size())]
 	var st := TownBuilder.tool_for(tools, IndustryBuilder.material(&"sheet"))
 	TownBuilder.cbox(st, Vector3(r.size.x, spec.height, r.size.y), Vector3(r.get_center().x, 0, r.get_center().y), tint)
+
+
+## A modern building as a box of its height: a block lit-window facades all round under a flat roof,
+## the small businesses plain in their paint.
+static func _modern(tools: Dictionary, spec: Dictionary) -> void:
+	var r: Rect2 = spec.rect
+	var height := ModernBuilder.height_of(spec)
+	var c := Vector3(r.get_center().x, 0, r.get_center().y)
+	if spec.kind != &"modern_block":
+		TownBuilder.cbox(TownBuilder.tool_for(tools, TownBuilder.material(&"trim")), Vector3(r.size.x, height, r.size.y), c, ModernBuilder.paint_of(spec.seed))
+		return
+	var facade := ModernBuilder.tool_for(tools, &"facade")
+	var paint := ModernBuilder.paint_of(spec.seed)
+	var hx := r.size.x / 2.0
+	var hz := r.size.y / 2.0
+	for w: Array in [[Vector3(0, 0, hz), Vector3.RIGHT, r.size.x], [Vector3(0, 0, -hz), Vector3.LEFT, r.size.x], [Vector3(hx, 0, 0), Vector3.FORWARD, r.size.y], [Vector3(-hx, 0, 0), Vector3.BACK, r.size.y]]:
+		var centre: Vector3 = c + w[0]
+		var right: Vector3 = w[1] * (w[2] / 2.0)
+		var u: float = w[2] / ModernBuilder.BAY / 2.0
+		var v := height / ModernBuilder.FLOOR / 2.0
+		var lit := [Vector2(0, 0), Vector2(u * 2.0, 0), Vector2(u * 2.0, v * 2.0), Vector2(0, v * 2.0)].map(func(q: Vector2) -> Vector2: return q / TexGen.LIT_CELLS)
+		TownBuilder.quad(facade, [centre - right + Vector3.UP * height, centre + right + Vector3.UP * height, centre + right, centre - right], right.cross(Vector3.UP).normalized(),
+			[Vector2(0, 0), Vector2(u, 0), Vector2(u, v), Vector2(0, v)], paint, lit)
+	var roof := ModernBuilder.tool_for(tools, &"roof")
+	TownBuilder.quad(roof, [c + Vector3(-hx, height, -hz), c + Vector3(hx, height, -hz), c + Vector3(hx, height, hz), c + Vector3(-hx, height, hz)], Vector3.UP,
+		[Vector2.ZERO, Vector2(4, 0), Vector2(4, 4), Vector2(0, 4)], Color.WHITE)
