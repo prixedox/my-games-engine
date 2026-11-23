@@ -1292,8 +1292,11 @@ func _plant_feet(w: float, delta: float) -> void:
 	skeleton.set_bone_pose_position(B.PELVIS, skeleton.get_bone_pose_position(B.PELVIS) + Vector3(0, drop / scale, 0))
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
 	for i in FEET.size():
-		var normal: Vector3 = to_skeleton * _foot_normal[i]
-		_reach(LEGS[i], (_foot_ground[i] * w - drop) / scale, Vector3.UP.slerp(normal, w))
+		var normal: Vector3 = (to_skeleton * _foot_normal[i]).normalized()
+		# Ground facing sideways or down (a tipped body, an overhang) gives the sole nothing to tilt to.
+		# Not Vector3.slerp: near-parallel vectors give it an axis off unit length, and it errors.
+		var tilt := Vector3.UP.lerp(normal, w).normalized() if normal.dot(Vector3.UP) > 0.3 else Vector3.UP
+		_reach(LEGS[i], (_foot_ground[i] * w - drop) / scale, tilt)
 
 
 ## Two-bone IK: moves the ankle of `leg` (thigh, shin, foot) `up` in skeleton space, the knee bending

@@ -47,3 +47,25 @@ func test_without_a_mask_the_feet_stay_level() -> void:
 	var body: BodyMesh = await _standing(0)
 	var gaps := _sole_gaps(body)
 	assert_gt(absf(gaps[0] - gaps[1]), 0.08, "one sole floats, one sinks: the mask is what plants them")
+
+
+func test_ground_steeper_than_a_wall_neither_errors_nor_tips_the_feet() -> void:
+	var body := BodyMesh.build(3)
+	body.ground_mask = Layers.WORLD
+	add_child_autofree(body)
+	await wait_physics_frames(2)
+	# A tipped body over odd ground: the probe reports a sideways and an upside-down normal.
+	body.rotation.z = 1.2
+	body._ground_normal_goal = [Vector3(0, 0, -1), Vector3(0.1, -0.99, 0).normalized()]
+	for i in 30:
+		body._process(1.0 / 60.0)
+	# And ground all but level, which Vector3.slerp cannot turn toward without a bad axis.
+	body.rotation.z = 0.0
+	var almost_up := Vector3(0, 1, -2e-4).normalized()
+	body._ground_normal_goal = [almost_up, almost_up]
+	body._foot_normal = [almost_up, almost_up]
+	for i in 30:
+		body._process(1.0 / 60.0)
+	for foot: int in [BodyParts.Bone.L_FOOT, BodyParts.Bone.R_FOOT]:
+		var q := body.skeleton.get_bone_pose_rotation(foot)
+		assert_true(q.is_finite() and q.is_normalized(), "foot pose stays a rotation")
