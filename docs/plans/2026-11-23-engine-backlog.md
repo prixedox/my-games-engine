@@ -11,8 +11,8 @@ Status: [ ] open, [x] done.
 
 - [x] 1. First-person weapon view: the held weapon, drawn close to the camera from the body's right hand,
       so a gun is visible in first person without the arm filling the screen.
-- [ ] 2. BodyMesh dodge move (a sideways or backwards roll), for Outhold, usable by any game.
-- [ ] 3. BodyMesh patching move (hands to the chest, working), for Outhold's suit patch; it is generic:
+- [x] 2. BodyMesh dodge move (a sideways or backwards roll), for Outhold, usable by any game.
+- [x] 3. BodyMesh patching move (hands to the chest, working), for Outhold's suit patch; it is generic:
       bandaging or healing in the other games.
 
 ## Foundation modules that hard-code the city (from Outhold's v9 notes)

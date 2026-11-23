@@ -770,3 +770,46 @@ func test_moving_forward_keeps_hips_square_and_stride_forward() -> void:
 	_move(body, Vector3(0, 0, -FootMotor.RUN_SPEED), 1.0)
 	assert_false(body.is_backpedalling())
 	assert_almost_eq(body._hip_twist, 0.0, 0.05)
+
+
+func _chest_lean_x(body: BodyMesh) -> float:
+	var sk := body.skeleton
+	return (sk.get_bone_global_pose(BodyParts.Bone.NECK).origin - sk.get_bone_global_pose(BodyParts.Bone.PELVIS).origin).x
+
+
+func test_a_dodge_leans_into_its_direction_and_then_ends() -> void:
+	var right := _body()
+	var left := _body(0)
+	right.dodge(Vector3.RIGHT, 0.4)
+	left.dodge(Vector3.LEFT, 0.4)
+	_run(right, 0.2)
+	_run(left, 0.2)
+	assert_gt(_chest_lean_x(right), 0.05, "leans right")
+	assert_lt(_chest_lean_x(left), -0.05, "leans left")
+	assert_true(right.is_dodging())
+	_run(right, 0.3)
+	assert_false(right.is_dodging())
+	_run(right, 0.3)
+	assert_almost_eq(_chest_lean_x(right), 0.0, 0.03, "upright again")
+
+
+func test_a_dodge_goes_low() -> void:
+	var body := _body()
+	_run(body, 0.5)
+	var standing := _bone_at(body, BodyParts.Bone.PELVIS).y
+	body.dodge(Vector3.FORWARD, 0.6)
+	_run(body, 0.3)
+	assert_lt(_bone_at(body, BodyParts.Bone.PELVIS).y, standing - 0.1, "hips drop into the lunge")
+
+
+func test_patching_brings_both_hands_to_the_left_forearm_in_front() -> void:
+	var body := _body()
+	body.patch(1.5)
+	_run(body, 0.7)
+	var l_forearm := _bone_at(body, BodyParts.Bone.L_FOREARM).lerp(_bone_at(body, BodyParts.Bone.L_HAND), 0.5)
+	var r_hand := _bone_at(body, BodyParts.Bone.R_HAND)
+	assert_lt(r_hand.distance_to(l_forearm), 0.2, "right wrist within a hand's length of the left forearm")
+	assert_lt(l_forearm.z, _bone_at(body, BodyParts.Bone.CHEST).z - 0.1, "in front of the chest")
+	assert_true(body.is_patching())
+	_run(body, 1.0)
+	assert_false(body.is_patching())

@@ -102,6 +102,9 @@ const TWIST_MIN_SPEED := 0.4
 ## pelvis sinks to the lower one. Eased at GROUND_EASE (1/s) so a kerb's edge does not pop.
 const FOOT_REACH := 0.4
 const GROUND_EASE := 15.0
+## Dodges and patching ease into their pose this fast (s) and out over the last OUT_S of it.
+const MOVE_IN_S := 0.08
+const MOVE_OUT_S := 0.15
 ## Scale of a hidden head: zero would make the skin's matrices singular.
 const HIDDEN_HEAD_SCALE := 0.001
 ## Seconds from `fall` until the body lies still, and from `get_up` until it stands.
@@ -184,6 +187,12 @@ var _vel := Vector3.ZERO
 var _lean_accel := Vector2.ZERO
 var _phase := 0.0
 var _hip_twist := 0.0
+## World direction of the dodge under way, and its seconds gone and in all; 0 in all when none.
+var _dodge_dir := Vector3.ZERO
+var _dodge_t := 0.0
+var _dodge_len := 0.0
+var _patch_t := 0.0
+var _patch_len := 0.0
 var _head_shadow: MeshInstance3D
 ## Per foot (left, right): ground height relative to the body's origin and its normal, as last probed
 ## and as eased toward.
@@ -573,6 +582,34 @@ func strike(weapon: StringName) -> void:
 	_clip_t = 0.0
 
 
+## A low sidestep or lunge toward `world_dir` (flat), lasting `seconds`; the game moves the body.
+func dodge(world_dir: Vector3, seconds: float) -> void:
+	var flat := Vector3(world_dir.x, 0.0, world_dir.z)
+	if flat.length_squared() < 1e-6 or seconds <= 0.0:
+		push_error("BodyMesh.dodge: needs a flat direction and a duration, got %s for %s s" % [world_dir, seconds])
+		return
+	_dodge_dir = flat.normalized()
+	_dodge_t = 0.0
+	_dodge_len = seconds
+
+
+func is_dodging() -> bool:
+	return _dodge_t < _dodge_len
+
+
+## Both hands working on the left forearm, head bowed, for `seconds`: patching a suit, a bandage.
+func patch(seconds: float) -> void:
+	if seconds <= 0.0:
+		push_error("BodyMesh.patch: needs a duration, got %s s" % seconds)
+		return
+	_patch_t = 0.0
+	_patch_len = seconds
+
+
+func is_patching() -> bool:
+	return _patch_t < _patch_len
+
+
 ## True from `strike` until the move has blended back out.
 func is_striking() -> bool:
 	return not _clip.is_empty() and _clip.get("strike", true)
@@ -698,6 +735,8 @@ func _process(delta: float) -> void:
 	_add_look(delta)
 	_add_aim(delta)
 	_add_strike(delta)
+	_add_dodge(delta)
+	_add_patch(delta)
 	_add_recoil(delta)
 	_add_flinch(delta)
 	for bone in _rot.size():
@@ -1084,6 +1123,36 @@ func _add_strike(delta: float) -> void:
 		_clip = {}
 		return
 	BodyClips.blend_overlay(_clip, _clip_t, _rot)
+
+
+## How much of a move lasting `length` shows at `t`: eased in, held, eased out.
+static func _move_weight(t: float, length: float) -> float:
+	return smoothstep(0.0, MOVE_IN_S, t) * (1.0 - smoothstep(length - minf(MOVE_OUT_S, length * 0.5), length, t))
+
+
+func _add_dodge(delta: float) -> void:
+	if not is_dodging():
+		return
+	_dodge_t += delta
+	var local := Basis(Vector3.UP, global_rotation.y).inverse() * _dodge_dir
+	var side := local.x
+	var ahead := -local.z
+	var sideways: Dictionary = BodyClips.DODGE_RIGHT if side >= 0.0 else BodyClips.mirrored(BodyClips.DODGE_RIGHT)
+	var lengthways: Dictionary = BodyClips.DODGE_AHEAD if ahead >= 0.0 else BodyClips.DODGE_BACK
+	var w := _move_weight(_dodge_t, _dodge_len)
+	for bone in _rot.size():
+		var pose: Vector3 = sideways.get(bone, Vector3.ZERO) * side * side + lengthways.get(bone, Vector3.ZERO) * ahead * ahead
+		_rot[bone] = _rot[bone].lerp(pose, w)
+
+
+func _add_patch(delta: float) -> void:
+	if not is_patching():
+		return
+	_patch_t += delta
+	var w := _move_weight(_patch_t, _patch_len)
+	# Only the bones the move uses: the legs and hips keep walking under it.
+	for bone: int in BodyClips.PATCH:
+		_rot[bone] = _rot[bone].lerp(BodyClips.PATCH[bone], w)
 
 
 ## The gun hand flips up and the shoulders rock back, then settle.
