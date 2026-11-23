@@ -45,7 +45,7 @@ static func build(kind: StringName, seed: int) -> Car:
 	_add_wheels(car, spec)
 	_add_smoke(car, spec)
 	CarAudio.attach(car, CarFx.attach(car))
-	apply_paint(car, _paint(seed))
+	apply_paint(car, _paint(spec.style.paint, seed))
 	return car
 
 
@@ -68,6 +68,8 @@ static func build_police(seed: int) -> Car:
 ## Puts `mat` on every painted part of `car`: body, doors and (bar a white roof) the roof.
 static func apply_paint(car: Car, mat: Material) -> void:
 	car.body_mesh.set_surface_override_material(0, mat)
+	if car.has_node("Bumpers"):
+		(car.get_node("Bumpers") as MeshInstance3D).material_override = mat
 	for door in car.doors:
 		door.set_surface_override_material(CarParts.DoorSurface.PAINT, mat)
 	if not car.spec.style.white_roof:
@@ -76,11 +78,11 @@ static func apply_paint(car: Car, mat: Material) -> void:
 
 ## Gives `car` the paint chosen by `seed`, as the paint shop does.
 static func repaint(car: Car, seed: int) -> void:
-	apply_paint(car, _paint(seed))
+	apply_paint(car, _paint(car.spec.style.paint, seed))
 
 
-static func _paint(seed: int) -> StandardMaterial3D:
-	var mat := TexCache.material(&"car_paint", seed)
+static func _paint(kind: StringName, seed: int) -> StandardMaterial3D:
+	var mat := TexCache.material(kind, seed)
 	mat.roughness = 0.35
 	mat.metallic_specular = 0.7
 	return mat
@@ -114,6 +116,8 @@ static func _add_doors(car: Car) -> void:
 
 static func _add_trim(car: Car, seed: int) -> void:
 	var trim := MeshKit.add_mesh(car, "Trim", CarParts.trim(car.kind), Vector3.ZERO)
+	if car.spec.style.bumper == &"body":
+		MeshKit.add_mesh(car, "Bumpers", CarParts.body_bumpers(car.kind), Vector3.ZERO)
 	trim.set_surface_override_material(CarParts.Trim.PLATE, CarParts.plate(seed))
 	CarParts.register_lamps()
 	car.lamps = MeshKit.add_mesh(car, "Lamps", CarParts.lamps(car.kind), Vector3.ZERO)
@@ -157,8 +161,8 @@ static func _body_mesh(body: Vector3, shape: Dictionary) -> ArrayMesh:
 		var w: float = body.x / 2.0 * st[1]
 		var h: float = body.y * st[2]
 		sections.append([st[0], [
-			Vector2(-w * 0.9, h), Vector2(w * 0.9, h), Vector2(w, h - minf(0.12, h * 0.25)), Vector2(w, 0.18),
-			Vector2(w * 0.92, 0.0), Vector2(-w * 0.92, 0.0), Vector2(-w, 0.18), Vector2(-w, h - minf(0.12, h * 0.25)),
+			Vector2(-w * 0.9, h), Vector2(w * 0.9, h), Vector2(w, h - minf(shape.shoulder, h * 0.25)), Vector2(w, 0.18),
+			Vector2(w * 0.92, 0.0), Vector2(-w * 0.92, 0.0), Vector2(-w, 0.18), Vector2(-w, h - minf(shape.shoulder, h * 0.25)),
 		]])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

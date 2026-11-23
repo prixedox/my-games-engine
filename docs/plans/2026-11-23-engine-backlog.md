@@ -56,3 +56,10 @@ Status: [ ] open, [x] done.
   Ship chase: 16 m arm, pivot one block above the ship, yaw eases to the ship's heading at 4/s, the mouse
   steers the ship, and the arm ignores the ship's body.
 - Layers: 1 WORLD (terrain, buildings, rocks, ships, pilot capsule), 2 NODES (ore, also on 1), 4 CREATURES.
+
+## Later requests
+
+- [x] 12. Modern car look, for Come Up (asked 2026-11-23, not urgent), in order of value: (1) body-colour
+      bumpers (`bumper = &"body"`); (2) slim, wide headlamps (`head = &"slim"`); (3) a sloped bonnet instead
+      of one box step at the nose; (4) a paint palette a game can register in place of the 1991 colours;
+      (5) larger wheels with thinner tyres per spec.

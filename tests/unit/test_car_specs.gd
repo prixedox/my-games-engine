@@ -58,3 +58,32 @@ func test_a_broken_car_is_refused_with_the_reason() -> void:
 	spec = _modern()
 	spec.engine = &"diesel"
 	assert_string_contains(CarSpecs.validate(spec), "engine")
+
+
+func test_a_modern_look_builds_with_painted_bumpers() -> void:
+	var spec := _modern()
+	spec.style.bumper = &"body"
+	spec.style.head = &"slim"
+	spec.style.paint = &"car_paint_modern"
+	spec.style.rim_radius = 0.24
+	spec.shape.shoulder = 0.18
+	assert_true(CarSpecs.register(&"test_modern", spec))
+	var car := CarBuilder.build(&"test_modern", 4)
+	autofree(car)
+	var bumpers: MeshInstance3D = car.get_node("Bumpers")
+	assert_not_null(bumpers, "painted bumpers are their own mesh")
+	assert_same(bumpers.material_override, car.body_mesh.get_surface_override_material(0), "in the car's paint")
+	CarBuilder.repaint(car, 2)
+	assert_same(bumpers.material_override, car.body_mesh.get_surface_override_material(0), "and repainted with it")
+
+
+func test_unknown_bumper_head_or_rim_size_is_refused() -> void:
+	var spec := _modern()
+	spec.style.bumper = &"gold"
+	assert_string_contains(CarSpecs.validate(spec), "bumper")
+	spec = _modern()
+	spec.style.head = &"pop_up"
+	assert_string_contains(CarSpecs.validate(spec), "headlamps")
+	spec = _modern()
+	spec.style.rim_radius = 0.29
+	assert_string_contains(CarSpecs.validate(spec), "rim radius")
