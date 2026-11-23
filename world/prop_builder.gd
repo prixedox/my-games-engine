@@ -786,6 +786,8 @@ static func _market_stall(body: StaticBody3D, look: int) -> void:
 		var x := -width / 2.0 + stripe * (k + 0.5)
 		MeshKit.add_box(body, "Awning", Vector3(stripe, 0.06, depth + 0.4), Vector3(x, 2.3, 0.1), mat)
 		MeshKit.add_box(body, "Valance", Vector3(stripe, 0.3, 0.03), Vector3(x, 2.0, depth / 2.0 + 0.3), mat)
+	# Above head height, but solid for the camera's spring arm, which would pass up through it and hide the player.
+	MeshKit.add_box_shape(body, Vector3(width, 0.2, depth + 0.4), Vector3(0, 2.3, 0.1))
 	_solid(body, "Counter", Vector3(width - 0.2, 0.85, 0.8), Vector3(0, 0, depth / 2.0 - 0.45), MeshKit.flat(CRATE_WOOD.darkened(0.25)))
 	var wood := MeshKit.flat(CRATE_WOOD)
 	for k in 5:
