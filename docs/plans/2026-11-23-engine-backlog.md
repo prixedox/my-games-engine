@@ -28,9 +28,12 @@ Status: [ ] open, [x] done.
 
 ## Content that is still Hradov's (README "Known limits")
 
-- [ ] 10. `CarSpecs`, `WeaponSpecs`, `EstateLayout.PICKUP_KINDS`: data the game registers. Hradov registers
-       the 1991 set, and Come Up gets a modern set from its own repo.
-- [ ] 11. `PersonTex` / `BodyMesh` clothing: outfits as data the game registers (1991 and modern).
+- [x] 10. `CarSpecs`: a car's whole look (shape, style, engine sound) is in its spec, and `CarSpecs.register`
+       adds a game's own cars. The 1991 cars stay built in (`KINDS`), and `kinds()` lists all of them.
+       Come Up registers its modern cars from its own repo.
+- Not needed yet, per Come Up (2026-11-23): `WeaponSpecs` and `PICKUP_KINDS` registries (Come Up has no
+  weapons or pickups at launch) and clothing as data (Come Up's people are MakeHuman scenes via
+  `BodyMesh.use_people`). Build them when a game first needs its own.
 
 ## Outhold's specs (from the voidheim session, 2026-11-23)
 

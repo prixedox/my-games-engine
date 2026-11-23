@@ -57,7 +57,7 @@ func test_every_wheel_shows_a_rim_with_holes() -> void:
 		for w in car.wheels:
 			var wheel: MeshInstance3D = w.get_node("Wheel")
 			var colours := _colours(wheel.mesh, 0)
-			assert_has(colours, (CarParts.STYLES[kind].rim as Color).to_html(), "%s %s rim" % [kind, w.name])
+			assert_has(colours, (CarSpecs.get_spec(kind).style.rim as Color).to_html(), "%s %s rim" % [kind, w.name])
 			assert_has(colours, CarParts.DARK.to_html(), "%s %s holes in the rim" % [kind, w.name])
 
 

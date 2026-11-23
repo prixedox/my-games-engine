@@ -47,9 +47,10 @@ Fix engine bugs here, not in a game's copy. A change made inside a game's `addon
 
 ## Known limits
 
-- Content is still Hradov '91's: car models (`CarSpecs`), weapons (`WeaponSpecs`), pickup kinds in
-  `EstateLayout.PICKUP_KINDS`, 1991 clothing in `PersonTex`. A second game with its own cars or weapons needs these
-  turned into data the game registers; do that when Come Up first needs its own.
+- A game registers its own cars (`CarSpecs.register`), sounds (`SoundBank.register`, `Sfx.register`,
+  `Sfx.register_footing`), textures (`TexCache.register`) and controls (`InputBindings.register`). Weapons
+  (`WeaponSpecs`), pickup kinds (`EstateLayout.PICKUP_KINDS`) and procedural clothing (`PersonTex`) are still
+  Hradov '91's fixed set; make them registries when a game first needs its own.
 - Tests here cover only modules that can be tested without a district. Most world, traffic and police tests use
   Hradov's Družba estate and still run in Hradov '91.
 
