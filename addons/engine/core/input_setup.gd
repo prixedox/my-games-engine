@@ -16,6 +16,7 @@ const KEY_ACTIONS := {
 	"screenshot": KEY_F12,
 	"reload": KEY_R,
 	"radio": KEY_Q,
+	"toggle_view": KEY_V,
 	"slot_1": KEY_1,
 	"slot_2": KEY_2,
 	"slot_3": KEY_3,

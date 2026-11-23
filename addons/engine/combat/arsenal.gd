@@ -122,7 +122,8 @@ func _physics_process(delta: float) -> void:
 		_set_aim(false)
 		return
 	_set_aim(Input.is_action_pressed("aim"))
-	if aiming:
+	# In first person the body follows the view up and down, so a raise to aim starts already on target.
+	if aiming or _player.first_person:
 		_player.set_aim_pitch(_camera.pitch)
 	var state: WeaponState = states[current]
 	var was_reloading := state.is_reloading()

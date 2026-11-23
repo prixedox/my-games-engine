@@ -68,6 +68,14 @@ sprint 16_55 at energy 1.1; subject 35: run 35_22 at energy 1.25) to a clip; its
 Credit, as CMU asks: the data used in this project was obtained from mocap.cs.cmu.edu. The database was created
 with funding from NSF EIA-0196217. It may ship inside a game but not be resold as data.
 
+## First person
+
+`camera.first_person(player)` puts the view at the player's eyes: the body turns with the view, its head
+is hidden from the camera, and aim pitch follows the view. `camera.third_person()` returns to the orbit
+view, so call it before driving. `toggle_view` (V) is bound, and the game decides what it switches.
+Everyone else still sees the whole body. `BodyMesh` reads strafing and backpedalling from how it moves,
+so network puppets need only position, yaw and aim pitch. Plan: `docs/plans/2026-11-23-first-person.md`.
+
 ## Ready-made people
 
 A game can swap the built-in low-poly bodies for realistic people made with MakeHuman: call

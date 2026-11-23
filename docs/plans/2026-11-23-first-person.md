@@ -21,12 +21,16 @@ First person is a view of the same `Player`, not a second controller.
 
 ## Steps
 
+Status: 1–4 done on 2026-11-23. Step 5 is each game's work.
+
 1. Camera: `first_person()` / `third_person()` on `FollowCamera`, eye anchored on the body's head. Test.
 2. Player: `first_person` mode, where the body faces the camera yaw and the head is hidden from its own view. Test.
-3. BodyMesh directional legs: `move_angle` (move direction relative to facing), hip twist and reverse gait. Test.
-4. Aim from the view: `Player.aim_origin()` / `aim_direction()`, aim pitch from the camera pitch.
-5. Hand off to games: subtree pull; Come Up sends aim pitch and move angle to puppets; a view toggle key
-   (`toggle_view`, V) in `InputSetup`; driving switches to third person.
+3. BodyMesh directional legs: the move direction comes from the body's own measured velocity (no `move_angle`
+   to send), with hip twist and reverse gait. Test.
+4. Aim from the view: `Arsenal` already shoots at the screen centre; in first person it feeds the aim pitch
+   every frame, not only while aiming.
+5. Hand off to games: subtree pull; Come Up sends aim pitch to puppets; `toggle_view` (V) is bound in
+   `InputSetup`, and each game wires it and calls `third_person()` when driving.
 
 ## Later, not now
 
