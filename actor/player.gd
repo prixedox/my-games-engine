@@ -56,6 +56,7 @@ func _init() -> void:
 	_body = BodyMesh.build(BODY_SEED)
 	# The player's own steps are the ones to hear.
 	_body.step_db = 0.0
+	_body.ground_mask = Layers.WORLD
 	add_child(_body)
 
 
