@@ -216,6 +216,8 @@ func _show_state() -> void:
 	smoke.emitting = state != CarDamage.State.OK
 	if state == CarDamage.State.WRECKED:
 		smoke.color = Color("1e1e1e")
-		body_mesh.material_override = MeshKit.flat(BURNT)
+		# The body's surface has no material of its own; an override on the whole instance makes the
+		# renderer error when the wreck is freed.
+		body_mesh.set_surface_override_material(0, MeshKit.flat(BURNT))
 		for door in doors:
 			door.set_surface_override_material(CarParts.DoorSurface.PAINT, MeshKit.flat(BURNT))
