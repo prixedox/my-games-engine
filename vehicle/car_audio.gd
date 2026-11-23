@@ -42,7 +42,7 @@ static func attach(target: Car, car_fx: CarFx) -> CarAudio:
 	audio.name = "Audio"
 	audio.car = target
 	audio.fx = car_fx
-	audio.engine = TWO_STROKE if target.kind == &"dvoutaktka" else FOUR_STROKE
+	audio.engine = TWO_STROKE if target.spec.engine == &"two" else FOUR_STROKE
 	target.crashed.connect(audio._on_crashed)
 	target.add_child(audio)
 	return audio

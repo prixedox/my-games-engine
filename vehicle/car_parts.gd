@@ -44,12 +44,6 @@ const HEAD_LENS := Color("f2ecd0")
 const TAIL_LENS := Color("9a1c18")
 const REVERSE_LENS := Color("e8e8e0")
 
-## Per kind: bumper finish, headlamp shape, whether rear doors are drawn, and wheel colours.
-const STYLES := {
-	&"lidovka": {bumper = &"chrome", head = &"round", rear_doors = true, rim = Color("b4b6b8"), hub = Color("e0e2e4"), holes = 6},
-	&"hranatka": {bumper = &"black", head = &"rect", rear_doors = true, rim = Color("8e9092"), hub = Color("1e1e1e"), holes = 4},
-	&"dvoutaktka": {bumper = &"chrome", head = &"round", rear_doors = false, rim = Color("d6cfb8"), hub = Color("c8cacc"), holes = 4},
-}
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -201,7 +195,7 @@ static func pool_material() -> StandardMaterial3D:
 ## Dims of `kind` in car space that every part lines up on.
 static func _dims(kind: StringName) -> Dictionary:
 	var spec := CarSpecs.get_spec(kind)
-	var shape: Dictionary = CarBuilder.SHAPES[kind]
+	var shape: Dictionary = spec.shape
 	var body: Vector3 = spec.body
 	var cabin: Vector3 = spec.cabin
 	var y0 := CarBuilder.CLEARANCE
@@ -247,14 +241,14 @@ static func _commit(sts: Array[SurfaceTool], mats: Array) -> ArrayMesh:
 
 static func _build_trim(kind: StringName) -> ArrayMesh:
 	var d := _dims(kind)
-	var style: Dictionary = STYLES[kind]
+	var style: Dictionary = CarSpecs.get_spec(kind).style
 	var sts := _surfaces(3)
 	_add_bumpers(sts, d, style)
-	_add_front(sts, d, style, kind)
-	_add_rear(sts, d, kind)
+	_add_front(sts, d, style)
+	_add_rear(sts, d, style)
 	_add_plates(sts, d, style)
 	_add_mirrors(sts[Trim.MATTE], d)
-	_add_wipers(sts[Trim.MATTE], d, kind)
+	_add_wipers(sts[Trim.MATTE], d, CarSpecs.get_spec(kind).style)
 	_add_arches(sts[Trim.MATTE], d)
 	_add_mud_flaps(sts[Trim.MATTE], d)
 	_add_exhaust(sts, d)
@@ -299,15 +293,7 @@ static func _tail_y(d: Dictionary) -> float:
 	return maxf(d.tail_top - 0.16, d.y0 + 0.32)
 
 
-## Per kind: tail lamp lens size and how far in from the rear corner its outer edge sits.
-static func _tail_size(kind: StringName) -> Vector2:
-	match kind:
-		&"lidovka": return Vector2(0.12, 0.2)
-		&"hranatka": return Vector2(0.32, 0.12)
-	return Vector2(0.17, 0.1)
-
-
-static func _add_front(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary, kind: StringName) -> void:
+static func _add_front(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary) -> void:
 	var matte_st := sts[Trim.MATTE]
 	var chrome_st := sts[Trim.CHROME]
 	var y := _head_y(d)
@@ -321,27 +307,27 @@ static func _add_front(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary
 		else:
 			_box(matte_st, _at(Vector3(side * x, y, z - 0.008)), Vector3(0.34, 0.18, 0.02), DARK)
 			_box(matte_st, _at(Vector3(side * (d.fw - 0.03), y, z - 0.01)), Vector3(0.05, 0.15, 0.03), AMBER)
-	match kind:
-		&"hranatka":
+	match style.grille:
+		&"slats":
 			var w := (x - 0.17) * 2.0 - 0.04
 			_box(matte_st, _at(Vector3(0, y, z - 0.01)), Vector3(w, 0.15, 0.02), DARK)
 			for i in 3:
 				_box(matte_st, _at(Vector3(0, y - 0.045 + i * 0.045, z - 0.022)), Vector3(w - 0.02, 0.014, 0.008), PLASTIC)
 			_box(chrome_st, _at(Vector3(0, y, z - 0.03)), Vector3(0.07, 0.05, 0.01), CHROME)
-		&"dvoutaktka":
+		&"bars":
 			var w := (x - 0.11) * 2.0 - 0.04
 			_box(matte_st, _at(Vector3(0, y - 0.01, z - 0.008)), Vector3(w, 0.11, 0.02), DARK)
 			for i in 4:
 				_box(chrome_st, _at(Vector3(0, y - 0.05 + i * 0.027, z - 0.02)), Vector3(w - 0.02, 0.008, 0.006), CHROME)
-		&"lidovka":
+		&"badge":
 			# No radiator up front on a rear-engined car: a chrome strip and a badge.
 			_box(chrome_st, _at(Vector3(0, y - 0.03, z - 0.008)), Vector3((x - 0.11) * 2.0, 0.018, 0.012), CHROME)
 			_box(chrome_st, _at(Vector3(0, y + 0.04, z - 0.008)), Vector3(0.12, 0.035, 0.012), CHROME)
 
 
-static func _add_rear(sts: Array[SurfaceTool], d: Dictionary, kind: StringName) -> void:
+static func _add_rear(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary) -> void:
 	var matte_st := sts[Trim.MATTE]
-	var size := _tail_size(kind)
+	var size: Vector2 = style.tail
 	var y := _tail_y(d)
 	var z: float = d.rear
 	for side: float in [-1.0, 1.0]:
@@ -349,7 +335,7 @@ static func _add_rear(sts: Array[SurfaceTool], d: Dictionary, kind: StringName) 
 		# A black housing round the lenses, with the amber indicator on its outer end.
 		_box(matte_st, _at(Vector3(side * (x - 0.04), y, z + 0.008)), Vector3(size.x + 0.17, size.y + 0.04, 0.016), DARK)
 		_box(matte_st, _at(Vector3(side * (x + size.x / 2.0 + 0.025), y, z + 0.012)), Vector3(0.04, size.y, 0.02), AMBER)
-	if kind == &"lidovka":
+	if style.deck_louvres:
 		# Engine louvres on the rear deck.
 		for i in 4:
 			var lz: float = d.rear - 0.3 - i * 0.14
@@ -398,14 +384,14 @@ static func _screen_point(d: Dictionary, t: float, rear: bool) -> Array:
 	return [base.lerp(top, t), out]
 
 
-static func _add_wipers(st: SurfaceTool, d: Dictionary, kind: StringName) -> void:
+static func _add_wipers(st: SurfaceTool, d: Dictionary, style: Dictionary) -> void:
 	var at: Array = _screen_point(d, 0.1, false)
 	var n: Vector3 = at[1]
 	for x: float in [-0.14, 0.36]:
 		var across := (Basis(n, 0.12) * Vector3.RIGHT).normalized()
 		var basis := Basis(across, n, across.cross(n))
 		_box(st, Transform3D(basis, at[0] + Vector3(x, 0, 0) + n * 0.012), Vector3(0.44, 0.012, 0.02), DARK)
-	if kind == &"hranatka":
+	if style.rear_wiper:
 		var back: Array = _screen_point(d, 0.2, true)
 		var bn: Vector3 = back[1]
 		var across := (Basis(bn, 0.35) * Vector3.RIGHT).normalized()
@@ -512,11 +498,11 @@ static func seat_point(kind: StringName, side: int) -> Vector3:
 
 static func _build_lamps(kind: StringName) -> ArrayMesh:
 	var d := _dims(kind)
-	var style: Dictionary = STYLES[kind]
+	var style: Dictionary = CarSpecs.get_spec(kind).style
 	var sts := _surfaces(3)
 	var y := _head_y(d)
 	var x := _head_x(d, style)
-	var tail := _tail_size(kind)
+	var tail: Vector2 = style.tail
 	var ty := _tail_y(d)
 	for side: float in [-1.0, 1.0]:
 		if style.head == &"round":
@@ -530,7 +516,7 @@ static func _build_lamps(kind: StringName) -> ArrayMesh:
 
 
 static func _build_wheel(kind: StringName) -> ArrayMesh:
-	var style: Dictionary = STYLES[kind]
+	var style: Dictionary = CarSpecs.get_spec(kind).style
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var r := TYRE_RADIUS
