@@ -71,3 +71,7 @@ Status: [ ] open, [x] done.
       weapon. Ready-made people from `tools/people/make_person.py` still export 17 bones and keep open hands.
 - Deferred, per Come Up (2026-11-23): finger bones in `tools/people/make_person.py` for MakeHuman people.
   Come Up will ask when something needs it; the first use would be gripping a steering wheel.
+- Deferred, per Come Up (2026-11-23), to raise in its perf pass (milestone 4.8) or when needed:
+  physics LOD for far pedestrians (move_and_slide and StepUp are what is left, about 35 us each per walker),
+  painted kerbside parking bays, street props (lamps lit by NightLights, bus stops, bins, benches), and a
+  neutral or per-game set of old-town shop signs in place of the Czech TOWN_SIGNS.
