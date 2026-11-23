@@ -663,6 +663,11 @@ func release_heavy() -> void:
 	_clip_t = 0.0
 
 
+## Lowers a held heavy blow without striking: the arms ease back to what the body was doing.
+func cancel_heavy() -> void:
+	_heavy_hold = false
+
+
 func is_holding_heavy() -> bool:
 	return _heavy_hold
 

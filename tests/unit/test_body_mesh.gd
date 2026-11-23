@@ -285,6 +285,24 @@ func test_a_heavy_blow_holds_behind_the_head_until_released_then_chops() -> void
 	assert_false(body.is_striking())
 
 
+func test_a_cancelled_heavy_eases_the_arms_down_without_a_strike() -> void:
+	var body := _body()
+	var calm := _body()
+	_run(body, 0.3)
+	_run(calm, 0.3)
+	body.hold_heavy()
+	_run(body, 1.0)
+	_run(calm, 1.0)
+	body.cancel_heavy()
+	assert_false(body.is_holding_heavy())
+	assert_false(body.is_striking())
+	body.release_heavy()
+	assert_false(body.is_striking(), "nothing left to release")
+	_run(body, 0.6)
+	_run(calm, 0.6)
+	assert_almost_eq(_bone_at(body, BodyParts.Bone.R_HAND), _bone_at(calm, BodyParts.Bone.R_HAND), Vector3.ONE * 0.02, "arms back down")
+
+
 func test_release_without_a_hold_does_nothing() -> void:
 	var body := _body()
 	body.release_heavy()
