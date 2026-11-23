@@ -365,6 +365,9 @@ func _blocking_loop() -> Array[Car]:
 	var loop: Array[Car] = []
 	var current: Object = blocked_by
 	for i in MAX_CHAIN:
+		# Another driver's blocked_by is from its last frame: the car it names may be freed since.
+		if not is_instance_valid(current):
+			return []
 		var other := current as Car
 		if other == null:
 			return []
