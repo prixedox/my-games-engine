@@ -4,12 +4,22 @@ extends RefCounted
 
 static var _textures: Dictionary = {}
 static var _generated := 0
+## A game's own kinds, beside TexGen's: kind -> Callable(seed: int) -> Image.
+static var _recipes: Dictionary = {}
+
+
+## Adds a game's own texture kind: `make` draws it from a seed. A kind TexGen already makes is replaced.
+static func register(kind: StringName, make: Callable) -> void:
+	_recipes[kind] = make
+	for key: String in _textures.keys():
+		if key.begins_with("%s:" % kind):
+			_textures.erase(key)
 
 
 static func texture(kind: StringName, seed: int) -> ImageTexture:
 	var key := "%s:%d" % [kind, seed]
 	if not _textures.has(key):
-		var img := TexGen.make(kind, seed)
+		var img: Image = _recipes[kind].call(seed) if _recipes.has(kind) else TexGen.make(kind, seed)
 		if img == null:
 			return null
 		_textures[key] = ImageTexture.create_from_image(img)

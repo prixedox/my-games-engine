@@ -24,7 +24,7 @@ Status: [ ] open, [x] done.
 - [x] 7. `FollowCamera`: lock-on to a target (Outhold's combat) and a chase view for fast vehicles.
 - [x] 8. `Layers`: engine layers stay the same, but a game can name its own extra bits without editing (no code needed: documented in `Layers`)
       the engine.
-- [ ] 9. `TexGen`: a game can register its own texture recipes in the cache.
+- [x] 9. `TexGen`: a game can register its own texture recipes in the cache.
 
 ## Content that is still Hradov's (README "Known limits")
 

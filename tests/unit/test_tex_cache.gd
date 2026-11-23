@@ -16,3 +16,14 @@ func test_material_uses_texture() -> void:
 	var mat := TexCache.material(&"brick", 2, Vector3(2, 3, 1))
 	assert_same(mat.albedo_texture, TexCache.texture(&"brick", 2))
 	assert_eq(mat.uv1_scale, Vector3(2, 3, 1))
+
+
+func test_a_game_registers_its_own_kind() -> void:
+	TexCache.register(&"test_regolith", func(seed: int) -> Image:
+		var img := Image.create(8, 8, false, Image.FORMAT_RGB8)
+		img.fill(Color(seed / 10.0, 0.4, 0.3))
+		return img)
+	var tex := TexCache.texture(&"test_regolith", 5)
+	assert_not_null(tex)
+	assert_almost_eq(tex.get_image().get_pixel(0, 0).r, 0.5, 0.01, "drawn by the game's recipe")
+	assert_same(TexCache.texture(&"test_regolith", 5), tex, "made once")
