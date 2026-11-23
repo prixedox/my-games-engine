@@ -105,6 +105,9 @@ const GROUND_EASE := 15.0
 ## Dodges and patching ease into their pose this fast (s) and out over the last OUT_S of it.
 const MOVE_IN_S := 0.08
 const MOVE_OUT_S := 0.15
+## A hand's curl (0 open, 1 a closed fist) when it holds nothing, and how fast a hand closes or opens.
+const GRIP_RELAXED := 0.25
+const GRIP_RATE := 12.0
 ## Scale of a hidden head: zero would make the skin's matrices singular.
 const HIDDEN_HEAD_SCALE := 0.001
 ## Seconds from `fall` until the body lies still, and from `get_up` until it stands.
@@ -194,6 +197,8 @@ var _dodge_len := 0.0
 var _patch_t := 0.0
 var _patch_len := 0.0
 var _head_shadow: MeshInstance3D
+## Left and right hand curl now, eased toward what the hands hold; open until the first frame poses them.
+var _grip: Array[float] = [0.0, 0.0]
 ## Per foot (left, right): ground height relative to the body's origin and its normal, as last probed
 ## and as eased toward.
 var _ground_goal: Array[float] = [0.0, 0.0]
@@ -742,6 +747,7 @@ func _process(delta: float) -> void:
 	for bone in _rot.size():
 		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
 	_steady_head(HEAD_STEADY * moving * (1.0 - _aim_w) * (1.0 - _air_w))
+	_close_hands(delta)
 	if head_hidden:
 		_place_head_shadow()
 	# Once landed the soles are on the floor, even while the air pose is still fading out.
@@ -1309,6 +1315,41 @@ func _reach(leg: Array, up: float, normal: Vector3) -> void:
 	_two_bone(leg, skeleton.get_bone_global_pose(foot).origin + Vector3(0, up, 0), knee - hip)
 	var shin_turn := skeleton.get_bone_global_pose(leg[1]).basis.get_rotation_quaternion()
 	skeleton.set_bone_pose_rotation(foot, shin_turn.inverse() * Quaternion(Vector3.UP, normal) * foot_turn)
+
+
+## True for a body with finger bones (every built-in body; a ready-made person may have none).
+func has_fingers() -> bool:
+	return skeleton.get_bone_count() > BodyParts.Finger.R_THUMB
+
+
+## Curls the hand on `side` (-1 left, 1 right): 0 open, 1 a closed fist round what it holds. A body
+## with no finger bones keeps open hands.
+func set_grip(side: int, amount: float) -> void:
+	if not has_fingers():
+		return
+	var s := float(side)
+	var fingers: int = BodyParts.Finger.L_FINGERS if side < 0 else BodyParts.Finger.R_FINGERS
+	# Fingers curl about the hand's front-back axis, toward the palm (which faces the body's middle).
+	skeleton.set_bone_pose_rotation(fingers, Quaternion.from_euler(Vector3(0, 0, -s * 1.35 * amount)))
+	skeleton.set_bone_pose_rotation(fingers + 1, Quaternion.from_euler(Vector3(0, 0, -s * 1.45 * amount)))
+	# The thumb folds in and back across the fingers.
+	skeleton.set_bone_pose_rotation(fingers + 2, Quaternion.from_euler(Vector3(-0.6 * amount, 0, -s * 0.5 * amount)))
+
+
+## The right hand closes round whatever it holds and both make fists to fight; otherwise they hang loose.
+func _close_hands(delta: float) -> void:
+	if not has_fingers():
+		return
+	var fighting := held == &"fists" and (aim_pose or is_striking())
+	var goals: Array[float] = [
+		1.0 if fighting else GRIP_RELAXED,
+		1.0 if held != &"fists" or fighting else GRIP_RELAXED,
+	]
+	for i in 2:
+		if absf(_grip[i] - goals[i]) < 0.001:
+			continue
+		_grip[i] = goals[i] if absf(_grip[i] - goals[i]) < 0.01 else _ease(_grip[i], goals[i], GRIP_RATE, delta)
+		set_grip(-1 if i == 0 else 1, _grip[i])
 
 
 ## Poses the arm on `side` (-1 left, 1 right) so its wrist sits at `wrist` (skeleton space), the hand

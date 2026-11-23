@@ -29,6 +29,16 @@ const BONE_REST := [
 	[Bone.PELVIS, Vector3(-0.095, -0.04, 0)], [Bone.L_THIGH, Vector3(0, -0.42, 0)], [Bone.L_SHIN, Vector3(0, -0.4, 0)],
 	[Bone.PELVIS, Vector3(0.095, -0.04, 0)], [Bone.R_THIGH, Vector3(0, -0.42, 0)], [Bone.R_SHIN, Vector3(0, -0.4, 0)],
 ]
+## Finger bones, after the core ones (their indices follow Bone's): the four fingers curl as one from
+## the knuckles, their tips from the middle joint, and the thumb on its own. Gait clips and poses keep to
+## the core bones; a game's ready-made person may have no fingers at all and keeps open hands.
+enum Finger { L_FINGERS = 17, L_TIPS, L_THUMB, R_FINGERS, R_TIPS, R_THUMB }
+const FINGER_NAMES: Array[String] = ["L_Fingers", "L_FingerTips", "L_Thumb", "R_Fingers", "R_FingerTips", "R_Thumb"]
+## As BONE_REST, matching where _hand draws the knuckles, the fingers' middle and the thumb's root.
+const FINGER_REST := [
+	[Bone.L_HAND, Vector3(-0.006, -0.048, 0)], [Finger.L_FINGERS, Vector3(0.0045, -0.0385, 0)], [Bone.L_HAND, Vector3(-0.002, 0.02, -0.03)],
+	[Bone.R_HAND, Vector3(0.006, -0.048, 0)], [Finger.R_FINGERS, Vector3(-0.0045, -0.0385, 0)], [Bone.R_HAND, Vector3(0.002, 0.02, -0.03)],
+]
 ## Sole height under the ankle bone; the gait keeps the lowest sole on the ground.
 const ANKLE_HEIGHT := 0.08
 const HEAD_CENTRE := Vector3(0, 1.68, -0.005)
@@ -59,15 +69,23 @@ static var _cap: ArrayMesh
 
 
 static func skeleton() -> Skeleton3D:
+	assert(Finger.L_FINGERS == Bone.size(), "finger bones must follow the core bones")
 	var sk := Skeleton3D.new()
 	sk.name = "Skeleton"
-	for i in BONE_NAMES.size():
-		sk.add_bone(BONE_NAMES[i])
-		if BONE_REST[i][0] >= 0:
-			sk.set_bone_parent(i, BONE_REST[i][0])
-		sk.set_bone_rest(i, Transform3D(Basis(), BONE_REST[i][1]))
+	var names := BONE_NAMES + FINGER_NAMES
+	for i in names.size():
+		sk.add_bone(names[i])
+		var rest: Array = _rest(i)
+		if rest[0] >= 0:
+			sk.set_bone_parent(i, rest[0])
+		sk.set_bone_rest(i, Transform3D(Basis(), rest[1]))
 	sk.reset_bone_poses()
 	return sk
+
+
+## [parent, offset] of `bone`, core or finger.
+static func _rest(bone: int) -> Array:
+	return BONE_REST[bone] if bone < Bone.size() else FINGER_REST[bone - Bone.size()]
 
 
 ## Bone position in model space at rest.
@@ -75,8 +93,9 @@ static func rest_origin(bone: int) -> Vector3:
 	var at := Vector3.ZERO
 	var b := bone
 	while b >= 0:
-		at += BONE_REST[b][1]
-		b = BONE_REST[b][0]
+		var rest: Array = _rest(b)
+		at += rest[1]
+		b = rest[0]
 	return at
 
 
@@ -301,7 +320,12 @@ static func _hand(b: SkinBuilder, s: Dictionary, side: float) -> void:
 		[0.844, 0.006, 0.026 * k, 0.022 * k, 2.0, 0.0, inward * 0.005],
 	]
 	var palm_w := [{arm[0]: 0.5, arm[1]: 0.5}, {arm[1]: 1.0}, {arm[1]: 1.0}, {arm[1]: 1.0}, {arm[1]: 1.0}, {arm[1]: 1.0}]
-	var hand_w := SkinBuilder.one_bone(arm[1])
+	var fingers: int = Finger.L_FINGERS if side < 0.0 else Finger.R_FINGERS
+	# Five rings a finger, knuckle to tip: the knuckle shared with the hand, the middle joint at the third.
+	var finger_w := SkinBuilder.ring_weights([
+		{arm[1]: 0.5, fingers: 0.5}, {fingers: 1.0}, {fingers: 0.5, fingers + 1: 0.5}, {fingers + 1: 1.0}, {fingers + 1: 1.0},
+	])
+	var thumb_w := SkinBuilder.ring_weights([{arm[1]: 0.6, fingers + 2: 0.4}, {fingers + 2: 1.0}, {fingers + 2: 1.0}, {fingers + 2: 1.0}])
 	b.grid(Surface.SKIN, SkinBuilder.loft(palm, 10, Transform3D(Basis(), Vector3(x, 0, 0))), true,
 		SkinBuilder.loft_uv(10, 0.0), SkinBuilder.ring_weights(palm_w), SkinBuilder.flat_color(Color.WHITE))
 	# Index to little finger, front to back: offset along Z, length.
@@ -312,14 +336,14 @@ static func _hand(b: SkinBuilder, s: Dictionary, side: float) -> void:
 			var curl := 0.6 * t * t
 			path.append(Vector3(x + inward * (0.004 + 0.03 * curl), 0.862 - f[1] * t * (1.0 - 0.25 * curl), f[0] * k))
 		var radius := func(t: float) -> float: return 0.0095 * k * (1.0 - 0.25 * t) if t < 0.95 else 0.004
-		b.grid(Surface.SKIN, _tube_path(path, radius, 6), true, SkinBuilder.loft_uv(6, 0.0), hand_w,
+		b.grid(Surface.SKIN, _tube_path(path, radius, 6), true, SkinBuilder.loft_uv(6, 0.0), finger_w,
 			SkinBuilder.flat_color(Color(0.95, 0.93, 0.92)))
 	var thumb := PackedVector3Array()
 	for i in 4:
 		var t := i / 3.0
 		thumb.append(Vector3(x + inward * (0.008 + 0.012 * t), 0.93 - 0.055 * t, -0.03 * k - 0.016 * t))
 	var thumb_r := func(t: float) -> float: return 0.012 * k * (1.0 - 0.3 * t) if t < 0.95 else 0.005
-	b.grid(Surface.SKIN, _tube_path(thumb, thumb_r, 6), true, SkinBuilder.loft_uv(6, 0.0), hand_w,
+	b.grid(Surface.SKIN, _tube_path(thumb, thumb_r, 6), true, SkinBuilder.loft_uv(6, 0.0), thumb_w,
 		SkinBuilder.flat_color(Color.WHITE))
 
 
