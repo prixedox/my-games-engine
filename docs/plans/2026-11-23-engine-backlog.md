@@ -17,7 +17,7 @@ Status: [ ] open, [x] done.
 
 ## Foundation modules that hard-code the city (from Outhold's v9 notes)
 
-- [ ] 4. `InputSetup`: a game can add its own actions and keys and drop the ones it doesn't use, while the
+- [x] 4. `InputSetup`: a game can add its own actions and keys and drop the ones it doesn't use, while the
       engine's defaults stay as they are.
 - [ ] 5. `Sfx` / `SoundBank` / `SoundGen`: a game registers its own sound recipes and footing surfaces.
 - [ ] 6. `Settings`: graphics quality, and error reporting that names the value and file that failed.

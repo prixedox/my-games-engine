@@ -38,8 +38,9 @@ git subtree add  --prefix=addons/engine ../engine addon --squash
 git subtree pull --prefix=addons/engine ../engine addon --squash
 ```
 
-The game's `project.godot` needs the autoload `InputSetup="*res://addons/engine/core/input_setup.gd"`
-and the four physics layer names from this repo's `project.godot`.
+The game's `project.godot` needs the four physics layer names from this repo's `project.godot`. For the
+engine's default controls add the autoload `InputSetup="*res://addons/engine/core/input_setup.gd"`; a game
+with its own controls leaves it out and calls `InputBindings.register({...})` instead.
 
 Fix engine bugs here, not in a game's copy. A change made inside a game's `addons/engine/` can be sent back with
 `git subtree push`, but that is easy to get wrong; prefer editing here and pulling.
