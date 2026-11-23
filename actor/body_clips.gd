@@ -317,6 +317,49 @@ const JUMP_RUN_REACH := {
 }
 
 ## The same bone on the other side of the body (itself for the spine and head).
+## Dodging to the right: low on the bent right leg, the left one stretched out behind the move,
+## the body leaning into it and the arms out for balance. Mirrored for the left.
+const DODGE_RIGHT := {
+	B.PELVIS: Vector3(0, 0, -0.1), B.SPINE: Vector3(-0.2, 0, -0.3), B.CHEST: Vector3(0, 0, -0.15),
+	B.NECK: Vector3(0.1, 0, 0.25), B.HEAD: Vector3(0, 0, 0.15),
+	B.R_THIGH: Vector3(0.75, 0, 0.45), B.R_SHIN: Vector3(-1.2, 0, 0), B.R_FOOT: Vector3(0.4, 0, -0.3),
+	B.L_THIGH: Vector3(0.15, 0, -0.45), B.L_SHIN: Vector3(-0.15, 0, 0), B.L_FOOT: Vector3(0, 0, 0.3),
+	B.L_UPPER_ARM: Vector3(0.3, 0, -0.7), B.L_FOREARM: Vector3(0.6, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.4, 0, 0.4), B.R_FOREARM: Vector3(0.7, 0, 0),
+}
+## Dodging ahead: a long low lunge onto the right leg, the chest over the knee.
+const DODGE_AHEAD := {
+	B.SPINE: Vector3(-0.4, 0, 0), B.NECK: Vector3(0.3, 0, 0),
+	B.R_THIGH: Vector3(1.1, 0, 0.05), B.R_SHIN: Vector3(-1.5, 0, 0), B.R_FOOT: Vector3(0.4, 0, 0),
+	B.L_THIGH: Vector3(-0.6, 0, -0.05), B.L_SHIN: Vector3(-0.7, 0, 0), B.L_FOOT: Vector3(-0.2, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.7, 0, -0.3), B.L_FOREARM: Vector3(0.6, 0, 0),
+	B.R_UPPER_ARM: Vector3(-0.4, 0, 0.3), B.R_FOREARM: Vector3(0.5, 0, 0),
+}
+## Dodging back: sitting back over the bent left leg, the right reaching behind, the chest upright.
+const DODGE_BACK := {
+	B.SPINE: Vector3(-0.15, 0, 0), B.NECK: Vector3(0.15, 0, 0),
+	B.L_THIGH: Vector3(0.9, 0, -0.05), B.L_SHIN: Vector3(-1.3, 0, 0), B.L_FOOT: Vector3(0.4, 0, 0),
+	B.R_THIGH: Vector3(-0.45, 0, 0.05), B.R_SHIN: Vector3(-0.5, 0, 0), B.R_FOOT: Vector3(-0.2, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.8, 0, -0.35), B.L_FOREARM: Vector3(0.7, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.8, 0, 0.35), B.R_FOREARM: Vector3(0.7, 0, 0),
+}
+## Patching: both hands on the left forearm held across the chest, head bowed to watch them.
+const PATCH := {
+	B.NECK: Vector3(-0.35, 0, 0), B.HEAD: Vector3(-0.35, 0, 0), B.SPINE: Vector3(-0.08, 0, 0),
+	B.L_UPPER_ARM: Vector3(0.25, -0.5, 0.1), B.L_FOREARM: Vector3(1.4, 0, 0), B.L_HAND: Vector3(0, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.45, 0.6, -0.1), B.R_FOREARM: Vector3(1.5, 0, 0), B.R_HAND: Vector3(0.2, 0, 0),
+}
+
+
+## `pose` for the other side: bones swap with their twins and turns about Y and Z flip.
+static func mirrored(pose: Dictionary) -> Dictionary:
+	var out := {}
+	for bone: int in pose:
+		var e: Vector3 = pose[bone]
+		out[twin(bone)] = Vector3(e.x, -e.y, -e.z)
+	return out
+
+
 static func twin(bone: int) -> int:
 	var name: String = BodyParts.BONE_NAMES[bone]
 	if name.begins_with("L_"):
