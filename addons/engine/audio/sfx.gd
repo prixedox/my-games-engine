@@ -39,12 +39,26 @@ const PROFILES := {
 	&"step_asphalt": {range = 16.0, unit = 1.2, db = -10.0, limit = 8},
 	&"step_pavement": {range = 16.0, unit = 1.2, db = -10.0, limit = 8},
 	&"step_grass": {range = 12.0, unit = 1.0, db = -12.0, limit = 8},
+	&"step_dirt": {range = 14.0, unit = 1.1, db = -11.0, limit = 8},
+	&"step_rock": {range = 16.0, unit = 1.2, db = -10.0, limit = 8},
+	&"step_snow": {range = 12.0, unit = 1.0, db = -11.0, limit = 8},
+	&"step_metal": {range = 20.0, unit = 1.4, db = -8.0, limit = 8},
+	&"step_water": {range = 16.0, unit = 1.2, db = -9.0, limit = 8},
 }
+const PROFILE_KEYS: Array[String] = ["range", "unit", "db", "limit"]
 ## Footstep sound for each kind of ground GroundBuilder.footing reports.
-const STEPS := {&"asphalt": &"step_asphalt", &"pavement": &"step_pavement", &"grass": &"step_grass"}
+const STEPS := {
+	&"asphalt": &"step_asphalt", &"pavement": &"step_pavement", &"grass": &"step_grass", &"dirt": &"step_dirt",
+	&"rock": &"step_rock", &"snow": &"step_snow", &"metal": &"step_metal", &"water": &"step_water",
+}
+## Footsteps are looked up only within this reach (m) of the listener.
+const STEP_REACH := 20.0
 const UI_DB := {&"click": -10.0, &"till": -6.0}
 
 static var _current: Sfx
+## A game's own sounds and footings, beside PROFILES and STEPS (and winning over them).
+static var _profiles: Dictionary = {}
+static var _steps: Dictionary = {}
 
 ## Map point -> kind of ground (&"asphalt", &"pavement" or &"grass") under a foot.
 var footing: Callable
@@ -97,6 +111,20 @@ func _process(_delta: float) -> void:
 		AudioBuses.follow_time_scale(_time_scale)
 
 
+## How a game's own `sound` (made by SoundBank.register) carries: {range, unit, db, limit} as in PROFILES.
+static func register(sound: StringName, profile: Dictionary) -> void:
+	for key in PROFILE_KEYS:
+		if not profile.has(key):
+			push_error("Sfx.register: profile for '%s' lacks '%s'; it needs %s" % [sound, key, PROFILE_KEYS])
+			return
+	_profiles[sound] = profile
+
+
+## The footstep `sound` for ground the footing callable reports as `surface`.
+static func register_footing(surface: StringName, sound: StringName) -> void:
+	_steps[surface] = sound
+
+
 ## Plays `sound` at `pos`, `volume_db` louder or quieter than usual.
 static func at(sound: StringName, pos: Vector3, volume_db := 0.0) -> void:
 	if _current:
@@ -124,10 +152,10 @@ static func ui(sound: StringName) -> void:
 ## The player now sounding `sound`, or null when nobody is near enough to hear it or
 ## too many of the same are already playing.
 func play(sound: StringName, pos: Vector3, volume_db := 0.0) -> AudioStreamPlayer3D:
-	if not PROFILES.has(sound):
-		push_error("Sfx.play: no profile for '%s', expected one of %s" % [sound, PROFILES.keys()])
+	var p: Dictionary = _profiles.get(sound, PROFILES.get(sound, {}))
+	if p.is_empty():
+		push_error("Sfx.play: no profile for '%s'; add one to PROFILES or Sfx.register it" % sound)
 		return null
-	var p: Dictionary = PROFILES[sound]
 	if not _in_earshot(pos, p.range) or _count(sound) >= p.limit:
 		return null
 	var i := _free_voice()
@@ -153,9 +181,14 @@ func cut(sound: StringName) -> void:
 
 func step(pos: Vector3, volume_db: float) -> AudioStreamPlayer3D:
 	# Checked before the ground lookup: most people walk out of earshot.
-	if not _in_earshot(pos, PROFILES[&"step_pavement"].range):
+	if not _in_earshot(pos, STEP_REACH):
 		return null
-	return play(STEPS[footing.call(pos)], pos, volume_db)
+	var surface: StringName = footing.call(pos)
+	var sound: StringName = _steps.get(surface, STEPS.get(surface, &""))
+	if sound == &"":
+		push_error("Sfx.step: no footstep for surface '%s'; add it to STEPS or Sfx.register_footing it" % surface)
+		return null
+	return play(sound, pos, volume_db)
 
 
 func play_ui(sound: StringName) -> void:

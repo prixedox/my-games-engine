@@ -62,3 +62,22 @@ func test_static_helpers_are_silent_without_a_pool() -> void:
 	Sfx.ui(&"click")
 	assert_eq(_sfx.busy(), 0)
 	add_child(_sfx)
+
+
+func test_a_game_registers_its_own_sound_and_footing() -> void:
+	SoundBank.register(&"test_hiss", func(_seed: int) -> PackedFloat32Array: return Synth.noise(0.1, RandomNumberGenerator.new()), 2)
+	Sfx.register(&"test_hiss", {range = 20.0, unit = 2.0, db = -3.0, limit = 2})
+	Sfx.register_footing(&"test_regolith", &"step_dirt")
+	var v := _sfx.play(&"test_hiss", Vector3.ZERO)
+	assert_not_null(v)
+	assert_eq(v.max_distance, 20.0)
+	assert_eq(SoundBank.variants(&"test_hiss"), 2)
+	_sfx.setup(func(_pos: Vector3) -> StringName: return &"test_regolith")
+	assert_not_null(_sfx.step(Vector3.ZERO, 0.0), "the game's surface steps on dirt")
+	assert_eq(_sfx.sounding().count(&"step_dirt"), 1)
+
+
+func test_every_footing_has_a_sound() -> void:
+	for surface: StringName in Sfx.STEPS:
+		assert_true(Sfx.STEPS[surface] in SoundGen.NAMES, "%s steps on a sound SoundGen makes" % surface)
+		assert_true(Sfx.PROFILES.has(Sfx.STEPS[surface]), "%s step has a profile" % surface)
