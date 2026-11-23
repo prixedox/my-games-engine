@@ -18,6 +18,10 @@ const SPRINT := "res://addons/engine/actor/clips/sprint.tres"
 
 static var _loaded := {}
 
+## `bones` as Quaternions, built on first sample: converting four samples per bone every frame
+## was a fifth of a walking body's cost.
+var _quats: Array[Array] = []
+
 
 ## The clip at `path`, loaded once and shared; push_error and null if it isn't a clip for
 ## this skeleton.
@@ -36,12 +40,17 @@ static func get_clip(path: String) -> GaitClip:
 ## The bone's rotation at `cycle` (0..1, wrapping), on a smooth curve through the samples:
 ## straight lines between them would jolt the limb's speed at every one.
 func sample(bone: int, cycle: float) -> Quaternion:
-	var samples: PackedVector4Array = bones[bone]
+	if _quats.is_empty():
+		for b: PackedVector4Array in bones:
+			var qs: Array[Quaternion] = []
+			for v: Vector4 in b:
+				qs.append(_q(v))
+			_quats.append(qs)
+	var samples: Array[Quaternion] = _quats[bone]
 	var n := samples.size()
 	var at := fposmod(cycle, 1.0) * n
 	var i := int(at)
-	return _q(samples[i]).spherical_cubic_interpolate(
-		_q(samples[(i + 1) % n]), _q(samples[(i - 1 + n) % n]), _q(samples[(i + 2) % n]), at - i)
+	return samples[i].spherical_cubic_interpolate(samples[(i + 1) % n], samples[(i - 1 + n) % n], samples[(i + 2) % n], at - i)
 
 
 static func _q(v: Vector4) -> Quaternion:

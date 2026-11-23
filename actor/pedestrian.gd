@@ -28,6 +28,8 @@ const CORPSE_TIME := 30.0
 ## These are hoods, not marksmen: less often and less surely than the police.
 ## Seconds between the rounds of a burst.
 const BURST_GAP := 0.09
+## How often the walk checks for someone in its way: often enough to stop in time at a stroll.
+const BLOCK_CHECK_S := 0.1
 ## Closer than this, people turn their head to watch `onlooked`.
 const LOOK_RANGE := 7.0
 
@@ -56,6 +58,8 @@ var _dead := false
 
 var _body: BodyMesh
 var _down_s := 0.0
+var _block_check_s := 0.0
+var _was_blocked := false
 var _hit_probe: PhysicsShapeQueryParameters3D
 
 
@@ -68,7 +72,14 @@ static func spawn(graph: WalkGraph, node: int, seed: int) -> Pedestrian:
 	p.add_child(p._body)
 	var at := graph.points[node]
 	p.position = Vector3(at.x, GroundBuilder.KERB_HEIGHT + 0.05, at.y)
+	# Spread over frames, so a crowd does not probe all at once.
+	p._block_check_s = posmod(seed, 6) / 60.0
 	return p
+
+
+## Poses the body at most every `seconds` (BodyMesh.pose_every_s): fewer for people far off.
+func pose_every(seconds: float) -> void:
+	_body.pose_every_s = seconds
 
 
 func _init() -> void:
@@ -229,7 +240,11 @@ func _physics_process(delta: float) -> void:
 	var wish := _wish_dir()
 	var gait := FootMotor.Gait.RUN if brain.is_fleeing() else FootMotor.Gait.WALK
 	# Someone fleeing shoulders past and slides along obstacles instead of waiting.
-	if wish != Vector3.ZERO and not brain.is_fleeing() and _blocked(wish):
+	_block_check_s -= delta
+	if _block_check_s <= 0.0:
+		_block_check_s = BLOCK_CHECK_S
+		_was_blocked = wish != Vector3.ZERO and not brain.is_fleeing() and _blocked(wish)
+	if wish != Vector3.ZERO and not brain.is_fleeing() and _was_blocked:
 		brain.blocked(delta)
 		wish = Vector3.ZERO
 	else:
