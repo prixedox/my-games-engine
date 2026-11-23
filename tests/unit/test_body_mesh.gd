@@ -731,3 +731,42 @@ func test_a_walking_body_animates_in_well_under_a_millisecond() -> void:
 	# Re-loading the gait clips every frame once cost 12 ms a body, and a street of
 	# pedestrians brought the game to a crawl. Loose bound: CI machines vary.
 	assert_lt((Time.get_ticks_usec() - t) / 60.0, 1000.0, "microseconds per frame")
+
+
+## Moves `body` at `velocity` for `seconds`, measured and posed each frame as in the game.
+func _move(body: BodyMesh, velocity: Vector3, seconds: float) -> void:
+	body.set_speed(Vector3(velocity.x, 0, velocity.z).length())
+	for i in ceili(seconds / DT):
+		body.position += velocity * DT
+		body._physics_process(DT)
+		body._process(DT)
+
+
+func _pelvis_yaw(body: BodyMesh) -> float:
+	return body.skeleton.get_bone_pose_rotation(BodyParts.Bone.PELVIS).get_euler().y
+
+
+func test_strafing_turns_the_hips_toward_the_move_and_keeps_the_chest_ahead() -> void:
+	var body := _body()
+	_move(body, Vector3(FootMotor.RUN_SPEED, 0, 0), 1.5)
+	assert_lt(_pelvis_yaw(body), -0.8, "moving right, the hips turn right")
+	assert_false(body.is_backpedalling())
+	var chest := body.skeleton.get_bone_global_pose(BodyParts.Bone.CHEST).basis * Vector3.FORWARD
+	assert_almost_eq(Vector3(chest.x, 0, chest.z).normalized().dot(Vector3.FORWARD), 1.0, 0.05, "shoulders still face ahead")
+
+
+func test_moving_backwards_runs_the_stride_in_reverse() -> void:
+	var body := _body()
+	_move(body, Vector3(0, 0, FootMotor.WALK_SPEED), 1.0)
+	assert_true(body.is_backpedalling())
+	assert_almost_eq(body._hip_twist, 0.0, 0.05, "straight back: no twist on top of the stride's own hip sway")
+	var was: float = body._phase
+	_move(body, Vector3(0, 0, FootMotor.WALK_SPEED), 0.1)
+	assert_lt(angle_difference(was, body._phase), 0.0, "phase runs backwards")
+
+
+func test_moving_forward_keeps_hips_square_and_stride_forward() -> void:
+	var body := _body()
+	_move(body, Vector3(0, 0, -FootMotor.RUN_SPEED), 1.0)
+	assert_false(body.is_backpedalling())
+	assert_almost_eq(body._hip_twist, 0.0, 0.05)
