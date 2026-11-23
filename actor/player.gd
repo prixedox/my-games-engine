@@ -14,6 +14,10 @@ const TURN_RATE := 12.0
 const BODY_SEED := 0
 ## Lying in the road after diving out of a moving car, before getting up.
 const TUMBLE_DOWN_S := 1.0
+## Off the floor but not rising or falling faster than this (m/s) for WEDGED_S: wedged on geometry,
+## so the body stands instead of holding its falling pose. Longer than a jump's apex.
+const WEDGED_SPEED := 0.3
+const WEDGED_S := 0.25
 
 @export var camera_yaw_source: Node3D
 var health := Health.new()
@@ -32,6 +36,7 @@ var _body: BodyMesh
 var _shape: CollisionShape3D
 ## Seconds left on the ground and then getting up after a tumble; no control meanwhile.
 var _tumble_s := 0.0
+var _still_in_air_s := 0.0
 
 
 func _init() -> void:
@@ -195,7 +200,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	_body.set_speed(flat.length() if is_on_floor() else 0.0)
-	_body.airborne = not is_on_floor()
+	var still := absf(get_real_velocity().y) < WEDGED_SPEED
+	_still_in_air_s = _still_in_air_s + delta if still and not is_on_floor() else 0.0
+	_body.airborne = not is_on_floor() and _still_in_air_s < WEDGED_S
 	_body.vertical_speed = velocity.y
 	if (_aiming or first_person) and camera_yaw_source:
 		_body.rotation.y = camera_yaw_source.global_rotation.y
