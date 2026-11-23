@@ -16,14 +16,20 @@ const SPRINT := "res://addons/engine/actor/clips/sprint.tres"
 ## One entry per bone: quaternions (x, y, z, w), one per sample.
 @export var bones: Array[PackedVector4Array] = []
 
+static var _loaded := {}
+
 
 ## The clip at `path`, loaded once and shared; push_error and null if it isn't a clip for
 ## this skeleton.
 static func get_clip(path: String) -> GaitClip:
+	# Held here: load() alone re-parses the .tres each time no one else holds the clip.
+	if _loaded.has(path):
+		return _loaded[path]
 	var clip := load(path) as GaitClip
 	if clip == null or clip.bones.size() != BodyParts.Bone.size():
 		push_error("GaitClip: %s is missing or not a gait clip for %d bones" % [path, BodyParts.Bone.size()])
 		return null
+	_loaded[path] = clip
 	return clip
 
 
