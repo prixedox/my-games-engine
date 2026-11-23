@@ -34,6 +34,8 @@ static var MESH_IN_HAND := Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(
 ## Where the left hand goes, in the weapon mesh's own space (full size): under the fore-end of a long
 ## gun, round the right hand on a pistol, above it on a club's handle.
 const SUPPORT := {&"long": Vector3(0, -0.02, -0.2), &"pistol": Vector3(-0.035, -0.05, 0.01), &"club": Vector3(0, 0, -0.1)}
+## How far the left hand closes: round the fore-end, round the other hand, round a club's handle.
+const SUPPORT_GRIP := {&"long": 0.8, &"pistol": 0.7, &"club": 1.0}
 ## A free hand drops out of view, beside the hip.
 const LOWERED := Vector3(-0.2, -0.5, 0.0)
 ## The shoulders sit a little ahead of the eye, as a body leans into a weapon held up, and further on
@@ -152,6 +154,7 @@ func _hold(bob: Vector3, arc: float) -> void:
 	var out := Vector3(0.6, -1.0, 0.3)
 	if _mesh == null:
 		for side: int in [-1, 1]:
+			_arms.set_grip(side, 1.0)
 			var punch := PUNCH_REACH * arc if side == 1 else 0.0
 			var fist := global_transform * (Vector3(GUARD.x * side, GUARD.y, GUARD.z - punch) + bob)
 			# A boxer's guard: fingers (the hand's -Y) up and tipped a little away.
@@ -161,6 +164,8 @@ func _hold(bob: Vector3, arc: float) -> void:
 	var mesh_at := _mesh.global_transform
 	var grip := mesh_at * MESH_IN_HAND.affine_inverse()
 	_arms.pose_arm(1, to_arms * grip, out)
+	_arms.set_grip(1, 1.0)
+	_arms.set_grip(-1, SUPPORT_GRIP.get(_support, BodyMesh.GRIP_RELAXED))
 	var left: Transform3D
 	if _support == &"":
 		left = Transform3D(grip.basis, global_transform * LOWERED)

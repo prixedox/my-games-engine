@@ -79,7 +79,7 @@ func test_body_mesh_is_skinned_to_the_skeleton() -> void:
 	var body := _body()
 	var mesh: MeshInstance3D = body.find_child("Body", true, false)
 	assert_eq(mesh.get_node(mesh.skeleton), body.skeleton)
-	assert_eq(mesh.skin.get_bind_count(), BodyParts.BONE_NAMES.size())
+	assert_eq(mesh.skin.get_bind_count(), BodyParts.BONE_NAMES.size() + BodyParts.FINGER_NAMES.size(), "core and finger bones")
 
 
 func test_a_sole_stays_on_the_ground_standing_and_walking() -> void:
@@ -813,3 +813,33 @@ func test_patching_brings_both_hands_to_the_left_forearm_in_front() -> void:
 	assert_true(body.is_patching())
 	_run(body, 1.0)
 	assert_false(body.is_patching())
+
+
+## Where the tip of a finger is: the fingertip bone's origin plus half the remaining finger.
+func _fingertip(body: BodyMesh, side: int) -> Vector3:
+	var tips: int = BodyParts.Finger.L_TIPS if side < 0 else BodyParts.Finger.R_TIPS
+	return body.skeleton.get_bone_global_pose(tips) * Vector3(0, -0.04, 0)
+
+
+func test_a_gripping_hand_curls_its_fingers_toward_the_palm() -> void:
+	var body := _body()
+	assert_true(body.has_fingers())
+	_run(body, 0.1)
+	for side: int in [-1, 1]:
+		var open := _fingertip(body, side)
+		body.set_grip(side, 1.0)
+		var closed := _fingertip(body, side)
+		var wrist := body.skeleton.get_bone_global_pose(BodyParts.Bone.R_HAND if side > 0 else BodyParts.Bone.L_HAND).origin
+		assert_lt(closed.distance_to(wrist), open.distance_to(wrist) - 0.03, "side %d: tips come back toward the wrist" % side)
+		assert_lt((closed - open).x * side, -0.01, "side %d: and in toward the palm, which faces the body" % side)
+
+
+func test_holding_a_weapon_closes_the_right_hand_only() -> void:
+	var body := _body()
+	body.held = &"pistol"
+	_run(body, 0.5)
+	assert_almost_eq(body._grip[1], 1.0, 0.02)
+	assert_almost_eq(body._grip[0], BodyMesh.GRIP_RELAXED, 0.02)
+	body.held = &"fists"
+	_run(body, 0.5)
+	assert_almost_eq(body._grip[1], BodyMesh.GRIP_RELAXED, 0.02, "an empty hand hangs loose")

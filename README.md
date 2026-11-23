@@ -79,6 +79,13 @@ Everyone else still sees the whole body. `BodyMesh` reads strafing and backpedal
 so network puppets need only position, yaw and aim pitch. A player's feet stand on uneven ground (`BodyMesh.ground_mask`,
 set to `Layers.WORLD` for `Player`; 0 for crowds keeps their feet on the flat floor). Plan: `docs/plans/2026-11-23-first-person.md`.
 
+## Hands
+
+Built-in bodies have finger bones after the 17 core ones (`BodyParts.Finger`): the four fingers curl together
+from the knuckles and the middle joint, the thumb on its own. `BodyMesh.set_grip(side, amount)` curls a hand;
+a body closes its right hand round what it holds and makes fists to fight. A ready-made person without finger
+bones keeps open hands.
+
 ## Ready-made people
 
 A game can swap the built-in low-poly bodies for realistic people made with MakeHuman: call

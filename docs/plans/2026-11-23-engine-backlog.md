@@ -66,3 +66,6 @@ Status: [ ] open, [x] done.
 - [x] 13. Hands on the first-person weapon (Martin, 2026-11-23): a second copy of the player's body under
       the camera, posed by two-bone IK onto the grip and fore-end, with fists up in a guard. The hands stay
       open, because the skeleton has no finger bones.
+- [x] 14. Finger bones so hands grip (Martin, 2026-11-23): 3 a hand after the 17 core bones (fingers, their
+      tips, thumb), `BodyMesh.set_grip`, auto grip on held weapons and fists, first-person arms grip the
+      weapon. Ready-made people from `tools/people/make_person.py` still export 17 bones and keep open hands.
