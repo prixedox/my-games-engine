@@ -88,6 +88,16 @@ const LOOK_MAX_YAW := 1.3
 const EYE_HEIGHT := 1.62
 ## Between the eyes on the unposed body, a little inside the face so the near plane never clips it.
 const EYE_REST := Vector3(0, BodyParts.HEAD_CENTRE.y, -0.07)
+## Moving off to the side, the hips turn toward the way the body goes, up to this far (radians);
+## the spine and chest turn back so the shoulders keep facing ahead.
+const HIP_TWIST_MAX := 1.05
+const HIP_TWIST_EASE := 8.0
+## Moving more than this far from where it faces (radians), the body backpedals: the stride runs
+## in reverse. Leaves it again under BACKPEDAL_LEAVE, so a diagonal does not flicker.
+const BACKPEDAL_ENTER := 2.0
+const BACKPEDAL_LEAVE := 1.83
+## Slower than this (m/s) the way it moves is noise, and the hips settle straight.
+const TWIST_MIN_SPEED := 0.4
 ## Scale of a hidden head: zero would make the skin's matrices singular.
 const HIDDEN_HEAD_SCALE := 0.001
 ## Seconds from `fall` until the body lies still, and from `get_up` until it stands.
@@ -155,6 +165,8 @@ var _vel := Vector3.ZERO
 ## Eased acceleration in the body's own frame: x to the right, y forward.
 var _lean_accel := Vector2.ZERO
 var _phase := 0.0
+var _hip_twist := 0.0
+var _backpedal := false
 var _gait_a: GaitClip
 var _gait_b: GaitClip
 var _gait_t := 0.0
@@ -629,19 +641,20 @@ func _process(delta: float) -> void:
 		var natural := lerpf(_gait_a.speed, _gait_b.speed, _gait_t)
 		var stride := lerpf(_gait_a.stride, _gait_b.stride, _gait_t) \
 			* clampf(sqrt(maxf(s, 0.05) / natural), STRIDE_STRETCH_MIN, STRIDE_STRETCH_MAX)
-		_phase = fmod(_phase + TAU * s / stride * delta, TAU)
+		_phase = wrapf(_phase + (-1.0 if _backpedal else 1.0) * TAU * s / stride * delta, 0.0, TAU)
 	# Eased on its own: the speed's first eased step is its largest, and starting from a stand
 	# swung the arms from the idle pose into the stride in a single frame.
 	_moving_w = _ease(_moving_w, smoothstep(0.05, 0.9, s), MOVING_EASE, delta)
 	var moving := _moving_w
 	# A foot strikes at phase 0 and PI (see _add_gait); none while in the air.
-	if moving > 0.5 and _air_w < 0.5 and (_phase < was or (was < PI and _phase >= PI)):
+	if moving > 0.5 and _air_w < 0.5 and floori(_phase / PI) != floori(was / PI):
 		Sfx.footstep(global_position, step_db + lerpf(-2.0, 2.0, run))
 	_rot.fill(Vector3.ZERO)
 	_add_idle(1.0 - moving)
 	_add_habit(1.0 - run)
 	_add_gait(moving)
 	_add_lean(1.0 - _air_w)
+	_add_hip_twist(moving, delta)
 	_panic_w = _ease(_panic_w, 1.0 if panic else 0.0, 4.0, delta)
 	_add_panic(_panic_w * moving)
 	_add_air(delta)
@@ -770,6 +783,29 @@ func _add_gait(w: float) -> void:
 		var q := _gait_a.sample(bone, cycle).slerp(_gait_b.sample(bone, cycle), _gait_t)
 		var e := _hinge_euler(q) if HINGES.has(bone) else q.get_euler()
 		_rot[bone] += _clear_of_body(bone, e, spread) * w
+
+
+## Strafing and backpedalling: the measured velocity, taken against the way the body faces, turns the
+## hips toward it or runs the stride backwards. Nobody has to say which way they move.
+func _add_hip_twist(w: float, delta: float) -> void:
+	var goal := 0.0
+	if Vector2(_vel.x, _vel.z).length() > TWIST_MIN_SPEED:
+		var off := angle_difference(global_rotation.y, atan2(-_vel.x, -_vel.z))
+		_backpedal = absf(off) > (BACKPEDAL_LEAVE if _backpedal else BACKPEDAL_ENTER)
+		var along := angle_difference(0.0, off + PI) if _backpedal else off
+		goal = clampf(along, -HIP_TWIST_MAX, HIP_TWIST_MAX)
+	else:
+		_backpedal = false
+	_hip_twist = _ease(_hip_twist, goal, HIP_TWIST_EASE, delta)
+	var t := _hip_twist * w
+	_rot[B.PELVIS].y += t
+	_rot[B.SPINE].y -= t * 0.5
+	_rot[B.CHEST].y -= t * 0.5
+
+
+## True while moving away from where it faces, stepping backwards.
+func is_backpedalling() -> bool:
+	return _backpedal
 
 
 ## The capture's runner swung his forearms across his chest, which a slim body hid; a real one
