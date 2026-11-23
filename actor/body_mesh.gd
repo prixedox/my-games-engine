@@ -140,11 +140,22 @@ var look_at_point := Vector3.ZERO
 var looking := false
 var skeleton: Skeleton3D
 ## Collapses the head and everything on it (hair, cap) for a first-person view from inside it.
-## Shortcut: its shadow goes too; a shadow-only head copy would bring it back if it is missed.
+## A plain shadow-only ellipsoid stands in for it, so the shadow keeps a head (not its hair).
 var head_hidden := false:
 	set(v):
 		head_hidden = v
 		skeleton.set_bone_pose_scale(B.HEAD, Vector3.ONE * (HIDDEN_HEAD_SCALE if v else 1.0))
+		if v and _head_shadow == null:
+			_head_shadow = MeshInstance3D.new()
+			_head_shadow.name = "HeadShadow"
+			var ball := SphereMesh.new()
+			ball.radius = 1.0
+			ball.height = 2.0
+			_head_shadow.mesh = ball
+			_head_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			skeleton.add_child(_head_shadow)
+		if _head_shadow:
+			_head_shadow.visible = v
 ## Footsteps play this much louder (or quieter) than the usual; townspeople tread softly.
 var step_db := -6.0
 
@@ -166,6 +177,7 @@ var _vel := Vector3.ZERO
 var _lean_accel := Vector2.ZERO
 var _phase := 0.0
 var _hip_twist := 0.0
+var _head_shadow: MeshInstance3D
 var _backpedal := false
 var _gait_a: GaitClip
 var _gait_b: GaitClip
@@ -495,6 +507,14 @@ func eye_position() -> Vector3:
 	return skeleton.get_global_transform_interpolated() * (head.origin + head.basis.orthonormalized() * from_head)
 
 
+## Where the hidden head would be, in the skeleton's space, shaped like it.
+func _place_head_shadow() -> void:
+	var head := skeleton.get_bone_global_pose(B.HEAD)
+	var basis := head.basis.orthonormalized()
+	var centre := head.origin + basis * (BodyParts.HEAD_CENTRE - skeleton.get_bone_global_rest(B.HEAD).origin)
+	_head_shadow.transform = Transform3D(basis.scaled_local(HeadShape.RADII), centre)
+
+
 ## The habit shown while standing; a smoker gets a lit cigarette in the right hand.
 func set_idle(style: Idle) -> void:
 	_idle = style
@@ -629,6 +649,8 @@ func _start_down(clip: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if _fallen:
 		_animate_down(delta)
+		if head_hidden:
+			_place_head_shadow()
 		return
 	_time += delta
 	_shown_speed = lerpf(_shown_speed, _speed, 1.0 - exp(-SPEED_EASE * delta))
@@ -668,6 +690,8 @@ func _process(delta: float) -> void:
 	for bone in _rot.size():
 		skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(_rot[bone]))
 	_steady_head(HEAD_STEADY * moving * (1.0 - _aim_w) * (1.0 - _air_w))
+	if head_hidden:
+		_place_head_shadow()
 	# Once landed the soles are on the floor, even while the air pose is still fading out.
 	_ground(1.0 - _air_w if airborne else 1.0, delta)
 

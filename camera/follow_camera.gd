@@ -36,6 +36,12 @@ const FP_PITCH_MIN_DEG := -85.0
 const FP_PITCH_MAX_DEG := 85.0
 const FP_AIM_FOV_DEG := 55.0
 const FP_AIM_FOV_RATE := 12.0
+## The eyes' motion relative to the feet is eased at this rate (1/s), so the stride's head bob and
+## sway come through at about a third, while crouching and landing still read.
+const FP_EYE_STEADY := 6.0
+## Looking down, the view leans out this far (m) at straight down, as a head tips forward over the
+## chest; without it the eye looks down into its own collar.
+const FP_LEAN_DOWN := 0.22
 
 ## Swing behind the target when it moves and the mouse is idle (used for driving).
 var auto_align := false
@@ -66,6 +72,8 @@ var _shake_time := 0.0
 ## Set in first person: whose eyes the view rides.
 var _eyes: Player
 var _fp_aim := false
+## The eyes relative to the feet in the view's yaw frame, eased; INF until the first frame.
+var _eye_offset := Vector3.INF
 
 
 func _init() -> void:
@@ -120,6 +128,7 @@ func first_person(player: Player) -> void:
 	_eyes = player
 	_target = player
 	_fp_aim = false
+	_eye_offset = Vector3.INF
 	_arm.spring_length = 0.0
 	_arm.position.x = 0.0
 	# Placed each drawn frame from the already interpolated eyes; interpolating again would lag a tick.
@@ -175,7 +184,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not is_first_person():
 		return
-	global_position = _eyes.eye_position()
+	var feet := _eyes.get_global_transform_interpolated().origin
+	var turn := Basis(Vector3.UP, yaw)
+	var raw := turn.inverse() * (_eyes.eye_position() - feet)
+	_eye_offset = raw if not _eye_offset.is_finite() else _eye_offset.lerp(raw, 1.0 - exp(-FP_EYE_STEADY * delta))
+	var lean := Vector3(0, 0, -FP_LEAN_DOWN * maxf(-sin(pitch), 0.0))
+	global_position = feet + turn * (_eye_offset + lean)
 	var fov := FP_AIM_FOV_DEG if _fp_aim else FOV_DEG
 	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-FP_AIM_FOV_RATE * delta))
 	_shake(delta)
