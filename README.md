@@ -86,6 +86,16 @@ from the knuckles and the middle joint, the thumb on its own. `BodyMesh.set_grip
 a body closes its right hand round what it holds and makes fists to fight. A ready-made person without finger
 bones keeps open hands.
 
+## Melee
+
+A tool (`&"bat"`, `&"crowbar"`) swings in a three-step combo: `strike(weapon, step)` with step 0 the swing from
+the right shoulder, 1 the back-swing returning across the body, 2 the overhead chop. `strike_contact_s()` says
+when the playing strike lands, for dealing the hit. `hold_heavy()` draws the tool up behind the head until
+`release_heavy()` chops it down in both hands. `set_guard(on)` holds it across the chest, `deflect()` parries,
+`guard_break()` drops the guard and stumbles back for `GUARD_BREAK_S`, and `stagger()` sways dazed for
+`STAGGER_S`; both cut a strike or a held blow short, and `is_staggered()` covers either. The game moves the body
+and decides what can be done while staggered.
+
 ## Ready-made people
 
 A game can swap the built-in low-poly bodies for realistic people made with MakeHuman: call

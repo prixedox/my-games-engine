@@ -223,6 +223,141 @@ func test_bat_swing_winds_up_right_and_follows_through_left() -> void:
 	assert_false(body.is_striking())
 
 
+func test_tool_combo_swings_back_across_then_chops_down() -> void:
+	var body := _body()
+	_run(body, 0.5)
+	body.strike(&"bat", 1)
+	_run(body, 0.08)
+	assert_lt(_bone_at(body, BodyParts.Bone.R_HAND).x, -0.05, "the back-swing starts cocked by the left shoulder")
+	_run(body, 0.26)
+	assert_gt(_bone_at(body, BodyParts.Bone.R_HAND).x, 0.3, "and follows through out to the right")
+	_run(body, 0.3)
+	assert_false(body.is_striking())
+	body.strike(&"bat", 2)
+	_run(body, 0.12)
+	var head := _bone_at(body, BodyParts.Bone.HEAD)
+	assert_gt(_bone_at(body, BodyParts.Bone.R_HAND).y, head.y + 0.1, "the chop is raised above the head")
+	_run(body, BodyClips.CHOP.contact - 0.12)
+	var hand := _bone_at(body, BodyParts.Bone.R_HAND)
+	assert_lt(hand.y, _bone_at(body, BodyParts.Bone.CHEST).y + 0.1, "and comes down to the chest or lower")
+	assert_lt(hand.z, _bone_at(body, BodyParts.Bone.CHEST).z - 0.3, "in front")
+
+
+func test_each_strike_says_when_it_lands() -> void:
+	var body := _body()
+	for step in BodyClips.TOOL_COMBO.size():
+		body.strike(&"crowbar", step)
+		assert_eq(body.strike_contact_s(), BodyClips.TOOL_COMBO[step].contact)
+		assert_between(body.strike_contact_s(), 0.1, 0.3)
+	body.strike(&"fists")
+	assert_eq(body.strike_contact_s(), BodyClips.JAB.contact)
+
+
+func test_a_combo_step_a_weapon_lacks_is_refused() -> void:
+	var body := _body()
+	body.strike(&"fists", 1)
+	assert_push_error("'fists' has no combo step 1")
+	assert_false(body.is_striking())
+	body.strike(&"bat", 3)
+	assert_push_error("'bat' has no combo step 3, expected 0 to 2")
+
+
+func test_a_heavy_blow_holds_behind_the_head_until_released_then_chops() -> void:
+	var body := _body()
+	_run(body, 0.3)
+	body.hold_heavy()
+	_run(body, 2.0)
+	assert_true(body.is_holding_heavy(), "held for as long as the game wants")
+	assert_false(body.is_striking())
+	var head := _bone_at(body, BodyParts.Bone.HEAD)
+	for hand: int in [BodyParts.Bone.L_HAND, BodyParts.Bone.R_HAND]:
+		assert_gt(_bone_at(body, hand).y, head.y, "both hands up above the head")
+	body.release_heavy()
+	assert_false(body.is_holding_heavy())
+	assert_true(body.is_striking())
+	assert_eq(body.strike_contact_s(), BodyClips.HEAVY_CHOP.contact)
+	_run(body, BodyClips.HEAVY_CHOP.contact)
+	var chest := _bone_at(body, BodyParts.Bone.CHEST)
+	for hand: int in [BodyParts.Bone.L_HAND, BodyParts.Bone.R_HAND]:
+		assert_lt(_bone_at(body, hand).y, chest.y, "both hands chopped down in front")
+		assert_lt(_bone_at(body, hand).z, chest.z - 0.2)
+	_run(body, 0.8)
+	assert_false(body.is_striking())
+
+
+func test_release_without_a_hold_does_nothing() -> void:
+	var body := _body()
+	body.release_heavy()
+	assert_false(body.is_striking())
+
+
+func test_guard_holds_the_tool_across_the_chest_and_a_deflect_pushes_it_out() -> void:
+	var body := _body()
+	body.set_guard(true)
+	_run(body, 0.5)
+	assert_true(body.is_guarding())
+	var chest := _bone_at(body, BodyParts.Bone.CHEST)
+	var r := _bone_at(body, BodyParts.Bone.R_HAND)
+	var l := _bone_at(body, BodyParts.Bone.L_HAND)
+	assert_lt(r.z, chest.z - 0.2, "hands in front of the chest")
+	assert_lt(l.z, chest.z - 0.2)
+	assert_gt(r.y, chest.y - 0.4, "up at chest height, not hanging")
+	body.deflect()
+	_run(body, 0.09)
+	assert_lt(_bone_at(body, BodyParts.Bone.R_HAND).z, r.z - 0.1, "the parry pushes the guard out")
+	assert_false(body.is_striking(), "a parry is not a strike")
+	assert_false(body.is_reloading())
+	_run(body, 0.4)
+	assert_almost_eq(_bone_at(body, BodyParts.Bone.R_HAND), r, Vector3.ONE * 0.02, "and back into the guard")
+	body.set_guard(false)
+	_run(body, 0.5)
+	assert_gt(_bone_at(body, BodyParts.Bone.R_HAND).z, chest.z - 0.15, "guard down")
+
+
+func test_a_guard_break_drops_the_guard_and_stumbles_back() -> void:
+	var body := _body()
+	var calm := _body()
+	body.set_guard(true)
+	_run(body, 0.5)
+	_run(calm, 0.5)
+	body.guard_break()
+	assert_false(body.is_guarding())
+	assert_true(body.is_staggered())
+	_run(body, 0.35)
+	_run(calm, 0.35)
+	assert_gt(_bone_at(body, BodyParts.Bone.HEAD).z, _bone_at(calm, BodyParts.Bone.HEAD).z + 0.05, "thrown back")
+	assert_gt(_bone_at(body, BodyParts.Bone.R_FOOT).z, _bone_at(body, BodyParts.Bone.L_FOOT).z + 0.1, "a foot steps back")
+	_run(body, BodyMesh.GUARD_BREAK_S)
+	assert_false(body.is_staggered())
+
+
+func test_a_stagger_sways_dazed_cuts_a_strike_short_and_ends() -> void:
+	var body := _body()
+	_run(body, 0.3)
+	body.strike(&"bat", 0)
+	body.stagger()
+	assert_false(body.is_striking(), "the blow is lost")
+	var xs: Array[float] = []
+	for i in 12:
+		_run(body, 4 * DT)
+		xs.append(_bone_at(body, BodyParts.Bone.HEAD).x)
+	assert_gt(xs.max() - xs.min(), 0.06, "the head sways from side to side")
+	assert_true(body.is_staggered())
+	_run(body, 0.3)
+	assert_false(body.is_staggered())
+
+
+func test_a_fall_clears_guard_hold_and_stagger() -> void:
+	var body := _body()
+	body.set_guard(true)
+	body.hold_heavy()
+	body.stagger()
+	body.fall()
+	assert_false(body.is_guarding())
+	assert_false(body.is_holding_heavy())
+	assert_false(body.is_staggered())
+
+
 func test_aim_follows_the_pitch() -> void:
 	var heights := []
 	for pitch: float in [-0.4, 0.0, 0.5]:
