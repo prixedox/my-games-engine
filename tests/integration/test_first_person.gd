@@ -29,18 +29,30 @@ func after_each() -> void:
 
 
 func test_view_sits_at_the_eyes() -> void:
+	_camera.pitch = 0.0
 	await wait_process_frames(2)
 	var eye := _player.eye_position()
 	assert_almost_eq(_camera.camera.global_position, eye, Vector3.ONE * 0.01, "camera at the eyes")
 	assert_between(eye.y, 1.5, 1.85, "eyes at standing height")
 
 
+func test_looking_down_leans_out_over_the_chest() -> void:
+	_camera.pitch = deg_to_rad(-80.0)
+	await wait_process_frames(2)
+	var ahead := (_camera.camera.global_position - _player.eye_position()).dot(_player.facing())
+	assert_gt(ahead, 0.15, "the view is out past the collar")
+
+
 func test_head_is_hidden_only_in_first_person() -> void:
 	var sk: Skeleton3D = _player.get_node("BodyMesh/Skeleton")
 	var head := BodyParts.Bone.HEAD
 	assert_lt(sk.get_bone_pose_scale(head).x, 0.01, "head collapsed in first person")
+	var shadow: MeshInstance3D = sk.get_node("HeadShadow")
+	assert_true(shadow.visible, "a shadow-only head stands in for it")
+	assert_eq(shadow.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 	_camera.third_person()
 	assert_eq(sk.get_bone_pose_scale(head), Vector3.ONE, "head back in third person")
+	assert_false(shadow.visible, "its stand-in gone")
 	assert_false(_player.first_person)
 
 
