@@ -20,6 +20,11 @@ const RECYCLE_EVERY_S := 2.0
 ## The same for traffic, which reappears further off since cars are seen from further.
 const TRAFFIC_FAR := 300.0
 const TRAFFIC_TO := Vector2(120.0, 220.0)
+## Townspeople pose every frame up to FULL_POSE_RANGE from the player, at 30 a second to
+## HALF_POSE_RANGE, and at 15 beyond; checked every DETAIL_EVERY_S.
+const FULL_POSE_RANGE := 30.0
+const HALF_POSE_RANGE := 70.0
+const DETAIL_EVERY_S := 0.5
 ## Where a seller stands in a market stall's own frame: behind the counter, beside the crates.
 const STALLHOLDER_SPOT := Vector3(0.8, 0, -0.2)
 
@@ -35,13 +40,15 @@ var _crime_log: CrimeLog
 var _rng := RandomNumberGenerator.new()
 var _spawned := 0
 var _recycle_s := 0.0
+var _detail_s := 0.0
 ## While the player is wanted the streets are left as they are: cars and people moved in
 ## around a chase would box in the police.
 var wanted: Wanted
 
 
-## `player` keeps stuck traffic from being recycled where it can be seen.
-static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed: int, cars: Node3D, player: Node3D, crime_log: CrimeLog = null) -> Population:
+## `player` keeps stuck traffic from being recycled where it can be seen. `pedestrians` is how many
+## townspeople walk the streets, stallholders apart.
+static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed: int, cars: Node3D, player: Node3D, crime_log: CrimeLog = null, pedestrians := PEDESTRIANS) -> Population:
 	var pop := Population.new()
 	pop.name = "Population"
 	pop._walk = walk
@@ -51,7 +58,7 @@ static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed:
 	var rng := pop._rng
 	var home := Vector2(layout.spawn.x, layout.spawn.z)
 	var nodes := range(walk.points.size()).filter(func(i: int) -> bool: return walk.points[i].distance_to(home) >= CLEAR_OF_SPAWN)
-	for k in PEDESTRIANS:
+	for k in pedestrians:
 		pop._add_pedestrian(nodes[rng.randi() % nodes.size()])
 	for prop: Dictionary in layout.props:
 		if prop.kind == &"market_stall":
@@ -87,11 +94,26 @@ static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed:
 
 
 func _physics_process(delta: float) -> void:
+	_detail_s -= delta
+	if _detail_s <= 0.0:
+		_detail_s = DETAIL_EVERY_S
+		_set_detail()
 	_recycle_s += delta
 	if _recycle_s >= RECYCLE_EVERY_S and (wanted == null or wanted.stars == 0):
 		_recycle_s = 0.0
 		recycle_one()
 		recycle_car()
+
+
+## Fewer poses for people far from the player, who cannot see them closely.
+func _set_detail() -> void:
+	if _player == null:
+		return
+	for p: Pedestrian in pedestrians + stallholders:
+		if not is_instance_valid(p):
+			continue
+		var d := p.global_position.distance_to(_player.global_position)
+		p.pose_every(0.0 if d <= FULL_POSE_RANGE else (1.0 / 30.0 if d <= HALF_POSE_RANGE else 1.0 / 15.0))
 
 
 ## Moves one far-off townsperson to a pavement near the player and behind the camera;

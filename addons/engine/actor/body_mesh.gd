@@ -177,6 +177,9 @@ var head_hidden := false:
 ## Physics layers the feet stand on. 0 (the default, for crowds) keeps both soles on the flat floor at
 ## the body's origin; set, two rays a physics frame plant each foot on the ground under it.
 var ground_mask := 0
+## Pose at most this often, in seconds, catching up the time in one step; 0 poses every frame.
+## Someone far off needs fewer poses than the player: Population sets it by distance.
+var pose_every_s := 0.0
 ## Footsteps play this much louder (or quieter) than the usual; townspeople tread softly.
 var step_db := -6.0
 
@@ -249,6 +252,7 @@ var _land_depth := 0.0
 var _clip: Dictionary = {}
 var _clip_t := 0.0
 var _jab_next := true
+var _pose_wait_s := 0.0
 var _guard := false
 var _guard_w := 0.0
 var _heavy_hold := false
@@ -797,6 +801,12 @@ func _start_down(clip: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	if pose_every_s > 0.0:
+		_pose_wait_s += delta
+		if _pose_wait_s < pose_every_s:
+			return
+		delta = _pose_wait_s
+		_pose_wait_s = 0.0
 	if _fallen:
 		_animate_down(delta)
 		if head_hidden:
@@ -963,7 +973,10 @@ func _add_gait(w: float) -> void:
 	# A running arm bends and pumps higher, so it needs more room than a walking one.
 	var spread := lerpf(ARM_SPREAD_WALK, ARM_SPREAD_RUN, smoothstep(GAIT_WALK_SPEED, GAIT_RUN_SPEED, _gait_speed))
 	for bone in B.size():
-		var q := _gait_a.sample(bone, cycle).slerp(_gait_b.sample(bone, cycle), _gait_t)
+		var q := _gait_a.sample(bone, cycle)
+		# Strolling and steady running sit on one clip; sampling the other for nothing doubled the cost.
+		if _gait_t > 0.0:
+			q = q.slerp(_gait_b.sample(bone, cycle), _gait_t)
 		var e := _hinge_euler(q) if HINGES.has(bone) else q.get_euler()
 		_rot[bone] += _clear_of_body(bone, e, spread) * w
 
