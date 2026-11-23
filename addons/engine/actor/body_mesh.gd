@@ -86,6 +86,10 @@ const LAND_S := 0.35
 ## Furthest the head turns (neck and head together) to watch someone, radians.
 const LOOK_MAX_YAW := 1.3
 const EYE_HEIGHT := 1.62
+## Between the eyes on the unposed body, a little inside the face so the near plane never clips it.
+const EYE_REST := Vector3(0, BodyParts.HEAD_CENTRE.y, -0.07)
+## Scale of a hidden head: zero would make the skin's matrices singular.
+const HIDDEN_HEAD_SCALE := 0.001
 ## Seconds from `fall` until the body lies still, and from `get_up` until it stands.
 const FALL_S := BodyClips.FALL_S
 const GET_UP_S := BodyClips.GET_UP_S
@@ -125,6 +129,12 @@ var panic := false
 var look_at_point := Vector3.ZERO
 var looking := false
 var skeleton: Skeleton3D
+## Collapses the head and everything on it (hair, cap) for a first-person view from inside it.
+## Shortcut: its shadow goes too; a shadow-only head copy would bring it back if it is missed.
+var head_hidden := false:
+	set(v):
+		head_hidden = v
+		skeleton.set_bone_pose_scale(B.HEAD, Vector3.ONE * (HIDDEN_HEAD_SCALE if v else 1.0))
 ## Footsteps play this much louder (or quieter) than the usual; townspeople tread softly.
 var step_db := -6.0
 
@@ -463,6 +473,14 @@ func _add_skinned(node_name: String, mesh: Mesh, mat: Material) -> MeshInstance3
 ## Follows the right hand bone; held items hang from it with the barrel along its -Y.
 func right_hand() -> Node3D:
 	return _hand
+
+
+## Where the eyes are now, in world space, following the head through every pose; drawn
+## (interpolated) position, so a camera placed here in _process does not jitter.
+func eye_position() -> Vector3:
+	var head := skeleton.get_bone_global_pose(B.HEAD)
+	var from_head := EYE_REST - skeleton.get_bone_global_rest(B.HEAD).origin
+	return skeleton.get_global_transform_interpolated() * (head.origin + head.basis.orthonormalized() * from_head)
 
 
 ## The habit shown while standing; a smoker gets a lit cigarette in the right hand.
