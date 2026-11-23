@@ -1,7 +1,8 @@
 class_name FollowCamera
 extends Node3D
-## Third-person orbit camera: yaw pivot -> pitch pivot -> spring arm -> camera.
-## The spring arm shortens against world geometry so walls never hide the player.
+## Orbit camera: yaw pivot -> pitch pivot -> spring arm -> camera.
+## Third person (the default): the spring arm shortens against world geometry so walls never hide the player.
+## First person: no arm, the pivot rides the player's eyes.
 
 const TARGET_HEIGHT := 1.6
 const ARM_LENGTH := 4.5
@@ -30,6 +31,12 @@ const AIM_HEIGHT := 1.55
 const AIM_ARM := 2.2
 const AIM_SHOULDER := 0.6
 
+## First person: look nearly straight up and down; aiming zooms in a little instead of moving the view.
+const FP_PITCH_MIN_DEG := -85.0
+const FP_PITCH_MAX_DEG := 85.0
+const FP_AIM_FOV_DEG := 55.0
+const FP_AIM_FOV_RATE := 12.0
+
 ## Swing behind the target when it moves and the mouse is idle (used for driving).
 var auto_align := false
 var target_height := TARGET_HEIGHT
@@ -42,7 +49,8 @@ var yaw := 0.0:
 			yaw_pivot.rotation.y = yaw
 var pitch := deg_to_rad(-15.0):
 	set(v):
-		pitch = clampf(v, deg_to_rad(PITCH_MIN_DEG), deg_to_rad(PITCH_MAX_DEG))
+		var fp := is_first_person()
+		pitch = clampf(v, deg_to_rad(FP_PITCH_MIN_DEG if fp else PITCH_MIN_DEG), deg_to_rad(FP_PITCH_MAX_DEG if fp else PITCH_MAX_DEG))
 		if _pitch_pivot:
 			_pitch_pivot.rotation.x = pitch
 
@@ -55,6 +63,9 @@ var _idle_s := 0.0
 var _last_target_pos := Vector3.ZERO
 var _trauma := 0.0
 var _shake_time := 0.0
+## Set in first person: whose eyes the view rides.
+var _eyes: Player
+var _fp_aim := false
 
 
 func _init() -> void:
@@ -82,6 +93,8 @@ func _init() -> void:
 	_arm.add_child(camera)
 	yaw = yaw
 	pitch = pitch
+	# After the body has posed its head this frame, so the view sits where the eyes are drawn.
+	process_priority = 100
 
 
 func follow(target: Node3D) -> void:
@@ -91,12 +104,44 @@ func follow(target: Node3D) -> void:
 
 
 func set_aim(on: bool) -> void:
+	if is_first_person():
+		_fp_aim = on
+		return
 	if on:
 		set_profile(AIM_HEIGHT, AIM_ARM)
 		_arm.position.x = AIM_SHOULDER
 	else:
 		set_profile(TARGET_HEIGHT, ARM_LENGTH)
 		_arm.position.x = 0.0
+
+
+## The view from `player`'s eyes. The game switches to third_person() for driving.
+func first_person(player: Player) -> void:
+	_eyes = player
+	_target = player
+	_fp_aim = false
+	_arm.spring_length = 0.0
+	_arm.position.x = 0.0
+	# Placed each drawn frame from the already interpolated eyes; interpolating again would lag a tick.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	player.first_person = true
+	pitch = pitch
+
+
+## Back behind the player (or whatever `follow` is given next), the arm at its on-foot length.
+func third_person() -> void:
+	if _eyes:
+		_eyes.first_person = false
+	_eyes = null
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+	reset_physics_interpolation()
+	set_profile(TARGET_HEIGHT, ARM_LENGTH)
+	_arm.position.x = 0.0
+	pitch = pitch
+
+
+func is_first_person() -> bool:
+	return _eyes != null
 
 
 ## Camera framing: on foot (TARGET_HEIGHT, ARM_LENGTH) or behind a car.
@@ -127,8 +172,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		look(event.relative)
 
 
+func _process(delta: float) -> void:
+	if not is_first_person():
+		return
+	global_position = _eyes.eye_position()
+	var fov := FP_AIM_FOV_DEG if _fp_aim else FOV_DEG
+	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-FP_AIM_FOV_RATE * delta))
+	_shake(delta)
+
+
 func _physics_process(delta: float) -> void:
-	if _target == null:
+	if _target == null or is_first_person():
 		return
 	var goal := _target.global_position + Vector3.UP * target_height
 	global_position = global_position.lerp(goal, 1.0 - exp(-FOLLOW_RATE * delta))
