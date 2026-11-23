@@ -1302,28 +1302,46 @@ func _plant_feet(w: float, delta: float) -> void:
 ## Two-bone IK: moves the ankle of `leg` (thigh, shin, foot) `up` in skeleton space, the knee bending
 ## in the plane it already bends in, and turns the sole to face `normal`.
 func _reach(leg: Array, up: float, normal: Vector3) -> void:
-	var thigh: int = leg[0]
-	var shin: int = leg[1]
 	var foot: int = leg[2]
 	var foot_turn := skeleton.get_bone_global_pose(foot).basis.get_rotation_quaternion()
-	var hip := skeleton.get_bone_global_pose(thigh).origin
-	var knee := skeleton.get_bone_global_pose(shin).origin
-	var ankle := skeleton.get_bone_global_pose(foot).origin
-	var upper := hip.distance_to(knee)
-	var lower := knee.distance_to(ankle)
-	var to := ankle + Vector3(0, up, 0) - hip
+	var hip := skeleton.get_bone_global_pose(leg[0]).origin
+	var knee := skeleton.get_bone_global_pose(leg[1]).origin
+	_two_bone(leg, skeleton.get_bone_global_pose(foot).origin + Vector3(0, up, 0), knee - hip)
+	var shin_turn := skeleton.get_bone_global_pose(leg[1]).basis.get_rotation_quaternion()
+	skeleton.set_bone_pose_rotation(foot, shin_turn.inverse() * Quaternion(Vector3.UP, normal) * foot_turn)
+
+
+## Poses the arm on `side` (-1 left, 1 right) so its wrist sits at `wrist` (skeleton space), the hand
+## turned to `wrist`'s basis and the elbow bending toward `elbow_toward`. For a held pose drawn by
+## someone else (the first-person view model); a body that animates itself overwrites it next frame.
+func pose_arm(side: int, wrist: Transform3D, elbow_toward: Vector3) -> void:
+	var arm: Array = ARMS[0] if side < 0 else ARMS[1]
+	_two_bone(arm, wrist.origin, elbow_toward)
+	var forearm_turn := skeleton.get_bone_global_pose(arm[1]).basis.get_rotation_quaternion()
+	skeleton.set_bone_pose_rotation(arm[2], forearm_turn.inverse() * wrist.basis.get_rotation_quaternion())
+
+
+## Turns `chain` (upper, lower, end bone) so the end's origin reaches `target` (skeleton space), or as
+## near as the limb's length allows, the middle joint bending toward `pole` (straight: forward, -Z).
+func _two_bone(chain: Array, target: Vector3, pole: Vector3) -> void:
+	var upper_bone: int = chain[0]
+	var lower_bone: int = chain[1]
+	var end_bone: int = chain[2]
+	var root := skeleton.get_bone_global_pose(upper_bone).origin
+	var mid := skeleton.get_bone_global_pose(lower_bone).origin
+	var tip := skeleton.get_bone_global_pose(end_bone).origin
+	var upper := root.distance_to(mid)
+	var lower := mid.distance_to(tip)
+	var to := target - root
 	var reach := clampf(to.length(), absf(upper - lower) + 0.001, upper + lower - 0.001)
 	var dir := to.normalized()
-	var bend := (knee - hip) - dir * (knee - hip).dot(dir)
-	# A straight leg has no bend plane of its own: knees go forward (-Z).
+	var bend := pole - dir * pole.dot(dir)
 	bend = bend.normalized() if bend.length_squared() > 1e-8 else (Vector3.FORWARD - dir * dir.z).normalized()
-	var cos_hip := clampf((upper * upper + reach * reach - lower * lower) / (2.0 * upper * reach), -1.0, 1.0)
-	var new_knee := hip + dir * (cos_hip * upper) + bend * (sqrt(1.0 - cos_hip * cos_hip) * upper)
-	_turn_bone(thigh, knee - hip, new_knee - hip)
-	knee = skeleton.get_bone_global_pose(shin).origin
-	_turn_bone(shin, skeleton.get_bone_global_pose(foot).origin - knee, hip + dir * reach - knee)
-	var shin_turn := skeleton.get_bone_global_pose(shin).basis.get_rotation_quaternion()
-	skeleton.set_bone_pose_rotation(foot, shin_turn.inverse() * Quaternion(Vector3.UP, normal) * foot_turn)
+	var cos_root := clampf((upper * upper + reach * reach - lower * lower) / (2.0 * upper * reach), -1.0, 1.0)
+	var new_mid := root + dir * (cos_root * upper) + bend * (sqrt(1.0 - cos_root * cos_root) * upper)
+	_turn_bone(upper_bone, mid - root, new_mid - root)
+	mid = skeleton.get_bone_global_pose(lower_bone).origin
+	_turn_bone(lower_bone, skeleton.get_bone_global_pose(end_bone).origin - mid, root + dir * reach - mid)
 
 
 ## Turns `bone` in skeleton space by the rotation taking `from` to `to`.

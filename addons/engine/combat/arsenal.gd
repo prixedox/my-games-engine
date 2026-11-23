@@ -38,6 +38,7 @@ func setup(player: Player, camera: FollowCamera, crime_log: CrimeLog = null) -> 
 	_player = player
 	_camera = camera
 	camera.camera.add_child(_view)
+	_view.dress(Player.BODY_SEED)
 	_crime_log = crime_log
 
 

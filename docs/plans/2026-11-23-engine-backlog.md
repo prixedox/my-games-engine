@@ -63,3 +63,6 @@ Status: [ ] open, [x] done.
       bumpers (`bumper = &"body"`); (2) slim, wide headlamps (`head = &"slim"`); (3) a sloped bonnet instead
       of one box step at the nose; (4) a paint palette a game can register in place of the 1991 colours;
       (5) larger wheels with thinner tyres per spec.
+- [x] 13. Hands on the first-person weapon (Martin, 2026-11-23): a second copy of the player's body under
+      the camera, posed by two-bone IK onto the grip and fore-end, with fists up in a guard. The hands stay
+      open, because the skeleton has no finger bones.
