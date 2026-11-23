@@ -8,6 +8,8 @@ signal died
 const WALK_SPEED := 1.4
 const ARRIVE_RADIUS := 0.6
 const PROBE_DISTANCE := 1.2
+## How squarely (cosine) the walk must head into someone or a car for it to wait for them.
+const HEAD_ON := 0.3
 ## A car moving faster than this knocks a pedestrian over.
 const KNOCK_SPEED := 4.0
 const DOWN_TIME := 3.0
@@ -333,12 +335,14 @@ func _wish_dir() -> Vector3:
 
 
 ## Someone or some car stands in the way within PROBE_DISTANCE (world clutter is walked around).
+## Only what the walk heads into counts: brushing a bumper sideways is no reason to wait, and
+## waiting there deadlocks with a car that waits for the walker in front of it.
 func _blocked(wish: Vector3) -> bool:
 	var hit := KinematicCollision3D.new()
 	if not test_move(global_transform, wish * PROBE_DISTANCE, hit):
 		return false
 	var other := hit.get_collider()
-	return other is CharacterBody3D or other is Car
+	return (other is CharacterBody3D or other is Car) and hit.get_normal().dot(-wish) > HEAD_ON
 
 
 func _hit_by_car() -> bool:
