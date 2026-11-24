@@ -25,6 +25,8 @@ const TRAFFIC_TO := Vector2(120.0, 220.0)
 const FULL_POSE_RANGE := 30.0
 const HALF_POSE_RANGE := 70.0
 const DETAIL_EVERY_S := 0.5
+## Calm townspeople further than this from the player walk at 30 steps a second, not every frame.
+const FULL_STEP_RANGE := 70.0
 ## Where a seller stands in a market stall's own frame: behind the counter, beside the crates.
 const STALLHOLDER_SPOT := Vector3(0.8, 0, -0.2)
 
@@ -105,7 +107,7 @@ func _physics_process(delta: float) -> void:
 		recycle_car()
 
 
-## Fewer poses for people far from the player, who cannot see them closely.
+## Fewer poses and walking steps for people far from the player, who cannot see them closely.
 func _set_detail() -> void:
 	if _player == null:
 		return
@@ -114,6 +116,7 @@ func _set_detail() -> void:
 			continue
 		var d := p.global_position.distance_to(_player.global_position)
 		p.pose_every(0.0 if d <= FULL_POSE_RANGE else (1.0 / 30.0 if d <= HALF_POSE_RANGE else 1.0 / 15.0))
+		p.step_every(0.0 if d <= FULL_STEP_RANGE else 1.0 / 30.0)
 
 
 ## Moves one far-off townsperson to a pavement near the player and behind the camera;
