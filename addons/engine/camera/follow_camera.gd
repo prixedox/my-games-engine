@@ -11,6 +11,11 @@ const PITCH_MIN_DEG := -60.0
 const PITCH_MAX_DEG := 35.0
 const MOUSE_RADIANS_PER_PIXEL := 0.0025
 const FOLLOW_RATE := 12.0
+## A target that moves further than this in one physics frame, and SNAP_JUMP times further than in
+## the frame before, was teleported: the view jumps with it instead of gliding across the map, and
+## the jump does not count as speed. A fast ship moves far every frame and is never snapped.
+const SNAP_DISTANCE := 10.0
+const SNAP_JUMP := 5.0
 const FOV_DEG := 70.0
 ## Auto-align: after this long without mouse input, ease back behind a moving target.
 const ALIGN_IDLE_S := 1.5
@@ -75,6 +80,7 @@ var _arm: SpringArm3D
 var _target: Node3D
 var _idle_s := 0.0
 var _last_target_pos := Vector3.ZERO
+var _last_step := 0.0
 var _trauma := 0.0
 var _shake_time := 0.0
 var _punch := 0.0
@@ -263,6 +269,10 @@ func _physics_process(delta: float) -> void:
 	if _target == null or is_first_person():
 		return
 	var goal := _target.global_position + Vector3.UP * target_height
+	var step := _target.global_position.distance_to(_last_target_pos)
+	if step > SNAP_DISTANCE and step > _last_step * SNAP_JUMP:
+		follow(_target)
+	_last_step = step
 	global_position = global_position.lerp(goal, 1.0 - exp(-FOLLOW_RATE * delta))
 	var speed := (_target.global_position - _last_target_pos).length() / delta
 	_last_target_pos = _target.global_position

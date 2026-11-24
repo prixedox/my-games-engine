@@ -64,3 +64,28 @@ func test_a_punch_nudges_and_narrows_the_view_then_eases_back_without_building_u
 	await wait_physics_frames(60)
 	assert_almost_eq(_camera.camera.h_offset, 0.0, 0.01, "back in the middle")
 	assert_almost_eq(_camera.camera.fov, rest, 0.1, "and the view back to its width, the kicks not fed into the easing")
+
+
+func test_a_teleported_target_takes_the_view_with_it_at_once() -> void:
+	var target := Node3D.new()
+	add_child_autofree(target)
+	_camera.follow(target)
+	await wait_physics_frames(20)
+	var fov := _camera.camera.fov
+	target.global_position = Vector3(300, 0, -200)
+	await wait_physics_frames(1)
+	assert_almost_eq(_camera.global_position, target.global_position + Vector3.UP * _camera.target_height, Vector3.ONE * 0.01, "there in one frame")
+	assert_almost_eq(_camera.camera.fov, fov, 0.01, "the jump is not taken for speed")
+
+
+func test_a_target_flying_fast_and_steady_is_followed_not_snapped() -> void:
+	var target := Node3D.new()
+	add_child_autofree(target)
+	_camera.follow(target)
+	_camera.set_physics_process(false)
+	for i in 20:
+		target.global_position += Vector3(0, 0, -15.0)
+		_camera._physics_process(1.0 / 60.0)
+	var behind := _camera.global_position.distance_to(target.global_position + Vector3.UP * _camera.target_height)
+	assert_gt(behind, 1.0, "the view lags a ship at 900 m/s as it always did")
+	assert_gt(_camera.camera.fov, FollowCamera.FOV_DEG + 5.0, "and widens with the speed")
