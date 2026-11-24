@@ -78,3 +78,6 @@ Status: [ ] open, [x] done.
 - Noted by Outhold (2026-11-24), not asked for: FollowCamera has no snap on a teleport (Outhold calls
   follow() again when the view is over 5 m off), and shake() adds trauma where Outhold used the larger
   of the two, so a blast plus its impact now stack to the 1.0 cap.
+- Tried and dropped (2026-11-24): stepping calm far pedestrians at 30 Hz. All 32 at 30 Hz took Come Up's
+  crowd from 5.4 to 4.5 ms a frame, so the far ones alone would save about 0.5 ms; reverted. What is left
+  is mostly the physics server's own step for 32 character bodies, not our queries.
