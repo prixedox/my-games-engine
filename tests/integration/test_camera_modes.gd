@@ -45,3 +45,22 @@ func test_chase_swings_behind_the_heading_and_ignores_the_mouse() -> void:
 	assert_eq(_camera.yaw, yaw, "the mouse steers the ship, not the view")
 	_camera.third_person()
 	assert_false(_camera.is_chasing())
+
+
+func test_a_punch_nudges_and_narrows_the_view_then_eases_back_without_building_up() -> void:
+	var target := Node3D.new()
+	add_child_autofree(target)
+	_camera.follow(target)
+	await wait_physics_frames(30)
+	var rest := _camera.camera.fov
+	_camera.punch(0.24, 10.0)
+	await wait_physics_frames(1)
+	assert_gt(_camera.camera.h_offset, 0.15, "pushed to the right")
+	assert_lt(_camera.camera.fov, rest - 7.0, "narrowed")
+	for i in 3:
+		_camera.punch(-0.24, 10.0)
+		await wait_physics_frames(2)
+	assert_lt(_camera.camera.h_offset, 0.0, "a blow the other way swings it left")
+	await wait_physics_frames(60)
+	assert_almost_eq(_camera.camera.h_offset, 0.0, 0.01, "back in the middle")
+	assert_almost_eq(_camera.camera.fov, rest, 0.1, "and the view back to its width, the kicks not fed into the easing")
