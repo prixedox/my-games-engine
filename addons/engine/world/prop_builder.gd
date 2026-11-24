@@ -17,7 +17,7 @@ const CONE_ENERGY := 0.06
 const SMALL_PROP_RANGE := 120.0
 const LARGE_PROP_RANGE := 300.0
 const LARGE_PROPS: Array[StringName] = [
-	&"tree", &"kiosk", &"tram_stop", &"catenary_pole", &"column", &"stack", &"gantry_crane", &"wagon", &"market_stall",
+	&"tree", &"kiosk", &"tram_stop", &"bus_stop", &"catenary_pole", &"column", &"stack", &"gantry_crane", &"wagon", &"market_stall",
 ]
 ## Length of one fence prop along its local X.
 const FENCE_PANEL := 4.0
@@ -123,6 +123,8 @@ static func build(prop: Dictionary) -> StaticBody3D:
 	match prop.kind:
 		&"tree": _tree(body, prop.seed)
 		&"lamp": _lamp(body)
+		&"modern_lamp": _modern_lamp(body)
+		&"bus_stop": _bus_stop(body)
 		&"bench": _bench(body)
 		&"climbing_frame": _climbing_frame(body, _look(prop))
 		&"carpet_beater": _carpet_beater(body)
@@ -309,6 +311,61 @@ static func _lamp(body: StaticBody3D) -> void:
 	MeshKit.add_box(body, "Bulb", Vector3(0.3, 0.04, 0.5), Vector3(0, 5.72, -1.3), lamp_glow())
 	MeshKit.add_mesh(body, "Pool", _light_pool_mesh(), Vector3(0, POOL_HEIGHT, -1.3))
 	MeshKit.add_mesh(body, "Cone", _light_cone_mesh(5.6), Vector3(0, 0, -1.3))
+
+
+## Today's street light: a slim steel pole and a flat LED head on a short bracket, lit at night as
+## the estate's lamp is.
+static func _modern_lamp(body: StaticBody3D) -> void:
+	var steel := MeshKit.flat(Color("4a4e52"))
+	_cylinder(body, "Pole", 7.0, 0.07, Vector3.ZERO, steel, true)
+	MeshKit.add_box(body, "Arm", Vector3(0.06, 0.06, 0.9), Vector3(0, 6.95, -0.45), steel)
+	MeshKit.add_box(body, "Head", Vector3(0.3, 0.07, 0.65), Vector3(0, 6.9, -1.1), steel)
+	MeshKit.add_box(body, "Bulb", Vector3(0.24, 0.02, 0.55), Vector3(0, 6.88, -1.1), lamp_glow())
+	MeshKit.add_mesh(body, "Pool", _light_pool_mesh(), Vector3(0, POOL_HEIGHT, -1.1))
+	MeshKit.add_mesh(body, "Cone", _light_cone_mesh(6.8), Vector3(0, 0, -1.1))
+
+
+static var _shelter_glass: StandardMaterial3D
+
+
+## Today's bus shelter, open to +Z where the bus stops: glass back and ends in a steel frame,
+## a flat roof, a perch seat, and the stop's sign on a pole at the +X end.
+static func _bus_stop(body: StaticBody3D) -> void:
+	if _shelter_glass == null:
+		_shelter_glass = StandardMaterial3D.new()
+		_shelter_glass.albedo_color = Color(0.62, 0.72, 0.76, 0.3)
+		_shelter_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shelter_glass.roughness = 0.05
+	var steel := MeshKit.flat(Color("3a3e42"))
+	for x: float in [-1.9, 1.9]:
+		for z: float in [-0.65, 0.55]:
+			_solid(body, "Post", Vector3(0.07, 2.5, 0.07), Vector3(x, 0, z), steel)
+	MeshKit.add_box(body, "Roof", Vector3(4.2, 0.12, 1.6), Vector3(0, 2.5, -0.05), steel)
+	_solid(body, "Back", Vector3(3.8, 2.0, 0.03), Vector3(0, 0.3, -0.65), _shelter_glass)
+	for x: float in [-1.9, 1.9]:
+		_solid(body, "End", Vector3(0.03, 2.0, 1.1), Vector3(x, 0.3, -0.1), _shelter_glass)
+	_solid(body, "Seat", Vector3(2.2, 0.06, 0.32), Vector3(-0.6, 0.7, -0.45), steel)
+	_cylinder(body, "SignPole", 2.8, 0.04, Vector3(2.4, 0, 0.6), steel, true)
+	var board := QuadMesh.new()
+	board.size = Vector2(0.9, 0.9 / 8.0 * 2.0)
+	board.material = _bus_sign_material()
+	MeshKit.add_mesh(body, "SignBoard", board, Vector3(2.4, 2.6, 0.65))
+
+
+static var _bus_sign: StandardMaterial3D
+
+
+## The BUS STOP row of the modern_signs atlas, on a board seen from the street.
+static func _bus_sign_material() -> StandardMaterial3D:
+	if _bus_sign == null:
+		_bus_sign = TexCache.material(&"modern_signs", 0)
+		var rows := float(TexGen.MODERN_SIGNS.size())
+		var row := TexGen.MODERN_SIGNS.find("BUS STOP")
+		_bus_sign.uv1_scale = Vector3(1, 1.0 / rows, 1)
+		_bus_sign.uv1_offset = Vector3(0, row / rows, 0)
+		_bus_sign.vertex_color_use_as_albedo = false
+		_bus_sign.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _bus_sign
 
 
 ## A flat square facing up whose texture fades to black at POOL_RADIUS.

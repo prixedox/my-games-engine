@@ -115,3 +115,5 @@ the front), `motel`, `car_wash`, `workshop` (a car drives in; `ModernBuilder.set
 `scrapyard` and `car_dealer` (its lot is the layout's own `parking` and parked cars). `ModernBuilder.check`
 says what a spec lacks, and `validate` reports it. Courtyards, yards, sheds and forecourts are walkable, so
 props, pickups and places can go inside them; pave a courtyard with an `areas` entry.
+Street props for it: `modern_lamp` (lit at night like `lamp`) and `bus_stop` (a glass shelter with its sign);
+the estate's `bench` and `bin` fit a modern street too.

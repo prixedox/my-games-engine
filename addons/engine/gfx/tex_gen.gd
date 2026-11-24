@@ -856,6 +856,7 @@ const MODERN_WINDOW_RECT := Rect2i(14, 20, 100, 84)
 const MODERN_SIGNS: Array[String] = [
 	"CAFE", "PIZZA", "MARKET", "BAKERY", "KEBAB", "PHARMACY", "BARBER", "FLOWERS",
 	"BOOKS", "STUDIO", "MOTEL", "VACANCY", "CAR WASH", "AUTO REPAIR", "SCRAP METAL", "CAR SALES",
+	"BUS STOP",
 ]
 ## Rows of MODERN_SIGNS that are shop fronts, for a block to pick from.
 const MODERN_SHOP_SIGNS := 10
@@ -895,7 +896,7 @@ static func _modern_facade(rng: RandomNumberGenerator) -> Image:
 
 
 static func _modern_signs() -> Image:
-	var img := Image.create(256, 512, false, Image.FORMAT_RGB8)
+	var img := Image.create(256, MODERN_SIGNS.size() * 32, false, Image.FORMAT_RGB8)
 	var boards: Array[Color] = [Color("1e2a3a"), Color("6a1e22"), Color("1c1c1e"), Color("1f4a3c"), Color("f0ece4")]
 	var glyphs := GLYPHS.merged(MODERN_GLYPHS)
 	for row in MODERN_SIGNS.size():

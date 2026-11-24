@@ -43,7 +43,7 @@ func test_same_seed_same_tree() -> void:
 
 func test_street_furniture_is_one_mesh_with_a_surface_per_material() -> void:
 	for kind: StringName in [&"lamp", &"bench", &"climbing_frame", &"carpet_beater", &"kiosk", &"tram_stop",
-			&"bin", &"container_bay", &"phone_booth", &"poster_column", &"bike_rack", &"sign", &"market_stall", &"washing_line"]:
+			&"bin", &"container_bay", &"phone_booth", &"poster_column", &"bike_rack", &"sign", &"market_stall", &"washing_line", &"modern_lamp", &"bus_stop"]:
 		var prop := PropBuilder.build({kind = kind, pos = Vector2.ZERO, rot = 0.0, seed = 0})
 		autofree(prop)
 		var meshes := prop.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D)
@@ -150,3 +150,26 @@ func test_a_market_stall_canopy_stops_the_camera_but_not_a_walker() -> void:
 		at_head = at_head or box.has_point(Vector3(0, Player.HEIGHT, -0.5))
 	assert_true(canopy, "the spring arm meets the canopy")
 	assert_false(at_head, "someone standing under it fits")
+
+
+func test_merging_keeps_parts_built_differently_that_share_a_material() -> void:
+	var parent := Node3D.new()
+	autofree(parent)
+	var mat := MeshKit.flat(Color("808080"))
+	MeshKit.add_box(parent, "Box", Vector3.ONE, Vector3(-3, 0, 0), mat)
+	var cyl := CylinderMesh.new()
+	cyl.material = mat
+	MeshKit.add_mesh(parent, "Cylinder", cyl, Vector3(3, 0, 0))
+	var merged := MeshKit.merge_children(parent)
+	assert_eq(merged.mesh.get_surface_count(), 1, "one surface for the one material")
+	var box := merged.mesh.get_aabb()
+	assert_lt(box.position.x, -3.0, "the box is still there")
+	assert_gt(box.end.x, 3.0, "and so is the cylinder")
+
+
+func test_the_plague_column_stands_on_its_steps() -> void:
+	var column := PropBuilder.build({kind = &"column", pos = Vector2.ZERO, rot = 0.0, seed = 0})
+	autofree(column)
+	var box := (column.get_node("Mesh") as MeshInstance3D).get_aabb()
+	assert_almost_eq(box.position.y, 0.0, 0.05, "down to the ground")
+	assert_gt(box.size.x, 6.0, "the stepped base and its balustrade")
