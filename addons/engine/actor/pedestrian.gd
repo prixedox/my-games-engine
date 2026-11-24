@@ -59,9 +59,6 @@ var _dead := false
 var _body: BodyMesh
 var _down_s := 0.0
 var _block_check_s := 0.0
-## Step a calm walk at most this often, in seconds; 0 is every physics frame (see step_every).
-var _step_every_s := 0.0
-var _step_wait_s := 0.0
 var _was_blocked := false
 var _hit_probe: PhysicsShapeQueryParameters3D
 
@@ -83,12 +80,6 @@ static func spawn(graph: WalkGraph, node: int, seed: int) -> Pedestrian:
 ## Poses the body at most every `seconds` (BodyMesh.pose_every_s): fewer for people far off.
 func pose_every(seconds: float) -> void:
 	_body.pose_every_s = seconds
-
-
-## Moves a calm walk on at most every `seconds`, each step covering the time since the last, so
-## someone far off costs fewer collision queries. Fighting, fleeing or knocked down, it steps every frame.
-func step_every(seconds: float) -> void:
-	_step_every_s = seconds
 
 
 func _init() -> void:
@@ -224,13 +215,6 @@ func _stand_up() -> void:
 func _physics_process(delta: float) -> void:
 	if _dead:
 		return
-	_step_wait_s += delta
-	var calm := not is_down() and not is_fighting() and not brain.is_fleeing()
-	# The slack keeps two 1/60 s frames from falling a rounding error short of 1/30 s.
-	if calm and _step_wait_s + 1e-4 < _step_every_s:
-		return
-	delta = _step_wait_s
-	_step_wait_s = 0.0
 	brain.tick(delta)
 	if is_down():
 		_down_s -= delta
@@ -269,11 +253,7 @@ func _physics_process(delta: float) -> void:
 	var scale := 1.0 if brain.is_fleeing() else WALK_SPEED / FootMotor.WALK_SPEED
 	velocity = FootMotor.step(velocity, wish * scale, gait, is_on_floor(), false, delta)
 	StepUp.apply(self, delta, Player.RADIUS, Player.STEP_HEIGHT)
-	# move_and_slide moves one physics frame's worth: a step that covers several moves them all.
-	var frames := delta / get_physics_process_delta_time()
-	velocity *= frames
 	move_and_slide()
-	velocity /= frames
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	_body.set_speed(flat.length())
 	if flat.length() > 0.2:

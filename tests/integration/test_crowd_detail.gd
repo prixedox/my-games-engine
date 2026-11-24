@@ -50,33 +50,3 @@ func test_a_body_posed_less_often_holds_its_pose_between_and_catches_up() -> voi
 	for i in 6:
 		body._process(1.0 / 60.0)
 	assert_ne(body.skeleton.get_bone_pose_rotation(BodyParts.Bone.L_THIGH), before, "and posed once the time is up")
-
-
-func test_far_calm_walkers_step_half_as_often_and_still_cover_the_same_ground() -> void:
-	var player := Node3D.new()
-	add_child_autofree(player)
-	var pop := _population(12, player)
-	await wait_physics_frames(2)
-	var far: Array[Pedestrian] = []
-	for p: Pedestrian in pop.pedestrians:
-		if p.global_position.distance_to(player.global_position) > Population.FULL_STEP_RANGE:
-			far.append(p)
-	assert_gt(far.size(), 0, "the layout puts someone far off")
-	var walker := far[0]
-	assert_almost_eq(walker._step_every_s, 1.0 / 30.0, 0.001)
-	# Hold the walk on a straight line so distance is comparable.
-	walker.beat = PackedVector3Array([walker.global_position + Vector3(40, 0, 0), walker.global_position + Vector3(-40, 0, 0)])
-	await wait_physics_frames(30)
-	# Stepped by hand: an awaited physics frame here can be two.
-	walker.set_physics_process(false)
-	var from := walker.global_position
-	var moves := 0
-	var last := from
-	for i in 60:
-		walker._physics_process(1.0 / 60.0)
-		if walker.global_position != last:
-			moves += 1
-		last = walker.global_position
-	assert_between(moves, 25, 35, "steps on every other frame")
-	var walked := Vector2(walker.global_position.x - from.x, walker.global_position.z - from.z).length()
-	assert_almost_eq(walked, Pedestrian.WALK_SPEED, 0.25, "about a second's stroll in a second")
