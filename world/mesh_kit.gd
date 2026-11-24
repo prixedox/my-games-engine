@@ -102,12 +102,30 @@ static func merge_children(parent: Node3D) -> MeshInstance3D:
 			if not groups.has(mat):
 				groups[mat] = SurfaceTool.new()
 				groups[mat].begin(Mesh.PRIMITIVE_TRIANGLES)
-			groups[mat].append_from(mi.mesh, s, mi.transform)
+			groups[mat].append_from(_plain_surface(mi.mesh, s), 0, mi.transform)
 	var mesh := ArrayMesh.new()
 	for mat: Material in groups:
 		groups[mat].commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 	return replace_children(parent, mesh)
+
+
+## Surface `s` of `mesh` unindexed and with vertex colours (white where it had none), so parts
+## built differently join into one surface: append_from drops parts whose arrays differ from the
+## first part's, which left the column's base and the catenary pole's arm out of their meshes.
+static func _plain_surface(mesh: Mesh, s: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.create_from(mesh, s)
+	st.deindex()
+	var arrays := st.commit_to_arrays()
+	if arrays[Mesh.ARRAY_COLOR] == null:
+		var white := PackedColorArray()
+		white.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		white.fill(Color.WHITE)
+		arrays[Mesh.ARRAY_COLOR] = white
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
 
 
 ## Replaces every MeshInstance3D child of `parent` with one "Mesh" child showing `mesh`.
