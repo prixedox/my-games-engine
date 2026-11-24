@@ -75,3 +75,6 @@ Status: [ ] open, [x] done.
   physics LOD for far pedestrians (move_and_slide and StepUp are what is left, about 35 us each per walker),
   painted kerbside parking bays, street props (lamps lit by NightLights, bus stops, bins, benches), and a
   neutral or per-game set of old-town shop signs in place of the Czech TOWN_SIGNS.
+- Noted by Outhold (2026-11-24), not asked for: FollowCamera has no snap on a teleport (Outhold calls
+  follow() again when the view is over 5 m off), and shake() adds trauma where Outhold used the larger
+  of the two, so a blast plus its impact now stack to the 1.0 cap.
