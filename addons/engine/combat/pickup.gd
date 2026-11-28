@@ -27,10 +27,6 @@ func take(player: Player, arsenal: Arsenal) -> bool:
 	if not _available or player.health.is_dead():
 		return false
 	match kind:
-		&"bat", &"knife", &"crowbar":
-			arsenal.give(kind)
-		&"pistol", &"sokol", &"shotgun", &"vosa", &"samopal", &"bolt_rifle", &"molotov", &"grenade":
-			arsenal.give(kind, WeaponSpecs.get_spec(kind).pickup_ammo)
 		&"ammo":
 			var gun := ammo_for(arsenal)
 			if gun == &"":
@@ -41,6 +37,13 @@ func take(player: Player, arsenal: Arsenal) -> bool:
 			if player.health.armour >= Health.MAX_ARMOUR:
 				return false
 			player.health.add_armour(ARMOUR)
+		_:
+			# Any weapon WeaponSpecs knows, a game's registered ones too; a melee weapon has no ammo.
+			var spec := WeaponSpecs.get_spec(kind)
+			if spec.has("pickup_ammo"):
+				arsenal.give(kind, spec.pickup_ammo)
+			else:
+				arsenal.give(kind)
 	_available = false
 	visible = false
 	get_tree().create_timer(RESPAWN_S, false, true).timeout.connect(_respawn)

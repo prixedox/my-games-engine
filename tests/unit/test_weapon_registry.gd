@@ -80,3 +80,16 @@ func test_a_game_renames_a_built_in() -> void:
 	pistol.looks = &"sokol"
 	assert_false(WeaponSpecs.register(&"pistol", pistol))
 	assert_push_error("keeps its own look and slot")
+
+
+func test_a_registered_weapon_can_lie_in_the_layout_as_a_pickup() -> void:
+	WeaponSpecs.register(CARBINE, _carbine())
+	var l := EstateLayout.new()
+	l.spawn = Vector3(100, 0, 100)
+	l.pickups.append({kind = CARBINE, pos = Vector2(200, 200)})
+	assert_eq(l.validate(), "", "a registered weapon is a pickup kind")
+	l.pickups[0].kind = &"test_unknown"
+	assert_string_contains(l.validate(), "unknown kind 'test_unknown'")
+	var p := PickupBuilder.build({kind = CARBINE, pos = Vector2.ZERO})
+	autofree(p)
+	assert_not_null(p.get_node("Spinner/Held_samopal"), "drawn as the gun it looks like")

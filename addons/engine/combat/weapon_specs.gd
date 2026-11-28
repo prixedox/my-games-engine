@@ -60,7 +60,7 @@ const _SPECS := {
 	# The army's rifle, sold off by the crate from barracks the Soviets left: hits hard, far,
 	# and climbs on a long burst.
 	&"samopal": {
-		name = "Samopal 58", kind = &"hitscan", damage = 24.0, cooldown = 0.1, mag = 30,
+		name = "Samopal 61", kind = &"hitscan", damage = 24.0, cooldown = 0.1, mag = 30,
 		reload = 2.0, range = 120.0, spread_move = 3.5, spread_aim = 0.5,
 		auto = true, climb = 0.8, climb_max = 7.0, climb_recover = 8.0,
 		pickup_ammo = 30, kick = 0.25, two_handed = true,
