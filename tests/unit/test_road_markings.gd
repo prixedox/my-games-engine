@@ -34,3 +34,25 @@ func test_other_surfaces_stay_bare() -> void:
 	var root := RoadMarkings.build(_layout(&"cobble"))
 	assert_eq(root.get_child_count(), 0)
 	root.free()
+
+
+func test_road_wear_scatters_on_asphalt_only_and_repeats_for_a_seed() -> void:
+	var l := _layout(&"asphalt")
+	l.roads.append({from = Vector2(0, 20), to = Vector2(200, 20), width = 8.0, surface = &"cobble"})
+	LayoutKit.scatter_road_wear(l, 3, 10.0)
+	assert_eq(l.decals.size(), 40, "10 per 100 m over two 200 m asphalt roads")
+	for d: Dictionary in l.decals:
+		assert_true(d.kind in EstateLayout.DECAL_KINDS)
+		var on_cobbles: bool = absf(d.pos.y - 20.0) < 4.0 and absf(d.pos.x - 100.0) > 5.0
+		assert_false(on_cobbles, "none on the cobbled road at z 20 (away from the asphalt one crossing it)")
+	var again := _layout(&"asphalt")
+	LayoutKit.scatter_road_wear(again, 3, 10.0)
+	assert_eq(again.decals[0].pos, l.decals[0].pos)
+
+
+func test_yards_get_a_tag_or_two_off_the_street_front() -> void:
+	var spec := {kind = &"workshop", rect = Rect2(0, 0, 9, 8), front = Vector2.DOWN, seed = 4}
+	var tags := ModernBuilder.yard_graffiti(spec, Vector2(9, 8))
+	assert_between(tags.size(), 1, 2)
+	for t: Dictionary in tags:
+		assert_ne(t.normal, Vector3.BACK, "the street front (+Z) stays clean")

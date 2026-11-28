@@ -43,7 +43,7 @@ static func block(spec: Dictionary) -> StaticBody3D:
 	_add_box(body, "LiftMotor", Vector3(4, 2.5, 4), motor_offset, &"concrete", concrete)
 	_add_entrances(body, size, along_x, spec.entrances)
 	FacadeLife.add_to_block(body, size, along_x, spec.seed, balconies)
-	_add_graffiti(body, block_graffiti(size, along_x, spec.entrances, spec.seed))
+	add_graffiti(body, block_graffiti(size, along_x, spec.entrances, spec.seed))
 	MeshKit.show_within(body, DETAIL_RANGE)
 	MeshKit.show_within(body.get_node("Life"), FacadeLife.RANGE)
 	return body
@@ -139,7 +139,7 @@ static func building(spec: Dictionary) -> StaticBody3D:
 			# Roof slab overhanging the doors, as on every garage row.
 			MeshKit.add_box(body, "Roof", Vector3(size.x + 0.3, 0.2, size.z + 0.8), Vector3(0, size.y, 0.3), _concrete(3))
 			_add_garage_pillars(body, size)
-			_add_graffiti(body, garage_graffiti(size, spec.seed))
+			add_graffiti(body, garage_graffiti(size, spec.seed))
 		&"boiler_house":
 			var mesh := MeshKit.box(size, Vector2(0.25, 0.25))
 			_set_all(mesh, TexCache.material(&"brick", tex_seed))
@@ -363,7 +363,7 @@ static func garage_graffiti(size: Vector3, seed: int) -> Array[Dictionary]:
 
 
 ## All of a building's tags as one cut-out mesh over the graffiti atlas: one draw call.
-static func _add_graffiti(body: Node3D, spots: Array[Dictionary]) -> void:
+static func add_graffiti(body: Node3D, spots: Array[Dictionary]) -> void:
 	if spots.is_empty():
 		return
 	if _graffiti_material == null:
