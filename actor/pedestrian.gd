@@ -71,7 +71,7 @@ static func spawn(graph: WalkGraph, node: int, seed: int) -> Pedestrian:
 	p._body.set_idle(BodyMesh.idle_for(seed))
 	p.add_child(p._body)
 	var at := graph.points[node]
-	p.position = Vector3(at.x, GroundBuilder.KERB_HEIGHT + 0.05, at.y)
+	p.position = Vector3(at.x, graph.height_at(at) + GroundBuilder.KERB_HEIGHT + 0.05, at.y)
 	# Spread over frames, so a crowd does not probe all at once.
 	p._block_check_s = posmod(seed, 6) / 60.0
 	return p

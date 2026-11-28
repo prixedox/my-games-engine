@@ -15,30 +15,34 @@ const TRAM_BED := Vector2(3.0, 0.15)
 const RAIL_GAUGE := 1.435
 ## Width and top of a railway's ballast bed.
 const RAIL_BED := Vector2(3.4, 0.2)
+## With terrain, slabs bend to the ground's height at this spacing along their length.
+const TERRAIN_PIECE := 4.0
 
 
 static func build(layout: EstateLayout) -> Node3D:
 	var ground := Node3D.new()
 	ground.name = "Ground"
 	var whole := Rect2(Vector2.ZERO, layout.size)
-	_slab(ground, "Grass", whole, 0.0, 1.0, TexCache.material(&"grass", 0), Vector2(0.25, 0.25), true)
+	# With terrain the ground is TerrainBuilder's chunks instead.
+	if layout.terrain == null:
+		_slab(ground, "Grass", whole, 0.0, 1.0, TexCache.material(&"grass", 0), Vector2(0.25, 0.25), true)
 	var asphalt := TexCache.material(&"asphalt", 0)
 	var pavement := TexCache.material(&"pavement", 0)
 	Wetness.register(asphalt)
 	Wetness.register(pavement)
 	for i in layout.roads.size():
 		var surface: StringName = layout.roads[i].get("surface", &"asphalt")
-		_slab(ground, "Road%d" % i, EstateLayout.segment_rect(layout.roads[i]), ROAD_TOP, SLAB_DEPTH, surface_material(surface), surface_uv(surface), false)
+		_slab_on(layout, ground, "Road%d" % i, EstateLayout.segment_rect(layout.roads[i]), ROAD_TOP, SLAB_DEPTH, surface_material(surface), surface_uv(surface), false)
 		var pieces := pavement_rects(layout, i)
 		for j in pieces.size():
-			_slab(ground, "Pavement%d_%d" % [i, j], pieces[j], KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
+			_slab_on(layout, ground, "Pavement%d_%d" % [i, j], pieces[j], KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
 	for i in layout.paths.size():
-		_slab(ground, "Path%d" % i, EstateLayout.segment_rect(layout.paths[i]), PATH_TOP, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), false)
+		_slab_on(layout, ground, "Path%d" % i, EstateLayout.segment_rect(layout.paths[i]), PATH_TOP, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), false)
 	for i in layout.parking.size():
-		_slab(ground, "Parking%d" % i, layout.parking[i], ROAD_TOP, SLAB_DEPTH, asphalt, Vector2(0.25, 0.25), false)
+		_slab_on(layout, ground, "Parking%d" % i, layout.parking[i], ROAD_TOP, SLAB_DEPTH, asphalt, Vector2(0.25, 0.25), false)
 	for i in layout.areas.size():
 		var area: Dictionary = layout.areas[i]
-		_slab(ground, "Area%d" % i, area.rect, AREA_TOP, SLAB_DEPTH, surface_material(area.surface), surface_uv(area.surface), false)
+		_slab_on(layout, ground, "Area%d" % i, area.rect, AREA_TOP, SLAB_DEPTH, surface_material(area.surface), surface_uv(area.surface), false)
 	if not layout.tram_track.is_empty():
 		_tram(ground, layout.tram_track)
 	for i in layout.rails.size():
@@ -148,6 +152,62 @@ static func _subtract_along(r: Rect2, cut: Rect2, along_x: bool) -> Array[Rect2]
 		if cut.end.y < r.end.y:
 			out.append(Rect2(r.position.x, cut.end.y, r.size.x, r.end.y - cut.end.y))
 	return out.filter(func(p: Rect2) -> bool: return p.size.x > 0.05 and p.size.y > 0.05)
+
+
+## On a flat layout a flat slab (see _slab); with terrain the slab follows the ground's height along
+## its long side in TERRAIN_PIECE steps: a draped top for the eye and, when it collides, a tilted box
+## per step. Across its short side it stays level, as roads, pavements and lots are.
+static func _slab_on(layout: EstateLayout, parent: Node3D, name: String, rect: Rect2, top: float, depth: float, mat: Material, uvpm: Vector2, collide: bool) -> void:
+	if layout.terrain == null:
+		_slab(parent, name, rect, top, depth, mat, uvpm, collide)
+		return
+	var along_x := rect.size.x >= rect.size.y
+	var length := rect.size.x if along_x else rect.size.y
+	var steps := maxi(ceili(length / TERRAIN_PIECE), 1)
+	var dir := Vector2.RIGHT if along_x else Vector2.DOWN
+	var across := Vector2(0, rect.size.y / 2.0) if along_x else Vector2(rect.size.x / 2.0, 0)
+	var start := rect.position + across
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body: StaticBody3D
+	if collide:
+		body = StaticBody3D.new()
+		body.name = name
+		body.collision_layer = Layers.WORLD
+		body.collision_mask = 0
+		parent.add_child(body)
+	for k in steps:
+		var a := start + dir * (length * k / steps)
+		var b := start + dir * (length * (k + 1) / steps)
+		var ya := layout.height_at(a) + top
+		var yb := layout.height_at(b) + top
+		# Clockwise seen from above: Godot's front face.
+		var c: Array[Vector3] = [Vector3(a.x - across.x, ya, a.y - across.y), Vector3(b.x - across.x, yb, b.y - across.y), Vector3(b.x + across.x, yb, b.y + across.y), Vector3(a.x + across.x, ya, a.y + across.y)]
+		if not along_x:
+			c = [c[3], c[2], c[1], c[0]]
+		var normal := (c[1] - c[0]).cross(c[3] - c[0]).normalized()
+		if normal.y < 0.0:
+			normal = -normal
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(normal)
+			st.set_uv(Vector2(c[i].x, c[i].z) * uvpm)
+			st.add_vertex(c[i])
+		if collide:
+			var piece := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			var run := a.distance_to(b)
+			box.size = Vector3(run + 0.05, depth, across.length() * 2.0) if along_x else Vector3(across.length() * 2.0, depth, run + 0.05)
+			piece.shape = box
+			var mid := (a + b) / 2.0
+			var tilt := atan2(yb - ya, run)
+			piece.basis = Basis(Vector3.BACK, tilt) if along_x else Basis(Vector3.RIGHT, -tilt)
+			piece.position = Vector3(mid.x, (ya + yb) / 2.0 - depth / 2.0, mid.y)
+			body.add_child(piece)
+	var mi := MeshInstance3D.new()
+	mi.name = name if not collide else "Mesh"
+	mi.mesh = st.commit()
+	mi.mesh.surface_set_material(0, mat)
+	(body if collide else parent).add_child(mi)
 
 
 ## A flat slab whose top face is at `top`; colliding slabs are solid down to their base.

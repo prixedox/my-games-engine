@@ -31,7 +31,7 @@ static func build(layout: EstateLayout) -> Node3D:
 		var lane: Dictionary = lanes.lanes[i]
 		if layout.roads[lane.road].get("surface", &"asphalt") != &"asphalt":
 			continue
-		_lane_lines(chunks, lanes, i)
+		_lane_lines(chunks, layout, lanes, i)
 	_zebras(chunks, layout, WalkGraph.from_layout(layout))
 	var mat := material()
 	for key: Vector2i in chunks:
@@ -60,7 +60,7 @@ static func material() -> StandardMaterial3D:
 
 
 ## Lane `i`'s half of the centre line (dashed), its edge line and, at a junction, its stop line.
-static func _lane_lines(chunks: Dictionary, lanes: LaneGraph, i: int) -> void:
+static func _lane_lines(chunks: Dictionary, layout: EstateLayout, lanes: LaneGraph, i: int) -> void:
 	var lane: Dictionary = lanes.lanes[i]
 	var pts: PackedVector2Array = lane.points
 	var dir: Vector2 = lane.dir
@@ -74,15 +74,15 @@ static func _lane_lines(chunks: Dictionary, lanes: LaneGraph, i: int) -> void:
 		var length := a.distance_to(b)
 		var d := GAP / 2.0
 		while d < length:
-			_strip(chunks, a + centre + dir * d, a + centre + dir * minf(d + DASH, length), LINE_WIDTH)
+			_strip(chunks, layout, a + centre + dir * d, a + centre + dir * minf(d + DASH, length), LINE_WIDTH)
 			d += DASH + GAP
-	_strip(chunks, a + edge, b + edge, LINE_WIDTH)
+	_strip(chunks, layout, a + edge, b + edge, LINE_WIDTH)
 	var to_junction := false
 	for n in lanes.next[i]:
 		to_junction = to_junction or lanes.lanes[n].piece != lane.piece
 	if to_junction:
 		var mid := b - dir * STOP_DEPTH / 2.0
-		_strip(chunks, mid + centre, mid + edge, STOP_DEPTH)
+		_strip(chunks, layout, mid + centre, mid + edge, STOP_DEPTH)
 
 
 static func _first_of_pair(lanes: LaneGraph, i: int) -> bool:
@@ -119,24 +119,31 @@ static func _zebras(chunks: Dictionary, layout: EstateLayout, walk: WalkGraph) -
 			while t < length:
 				var at := p + dir * t
 				if road.grow(-0.3).has_point(at):
-					_strip(chunks, at - across, at + across, ZEBRA_STRIPE)
+					_strip(chunks, layout, at - across, at + across, ZEBRA_STRIPE)
 				t += ZEBRA_PITCH
 
 
-## A flat strip of paint `width` wide from `a` to `b` on the road.
-static func _strip(chunks: Dictionary, a: Vector2, b: Vector2, width: float) -> void:
+## A flat strip of paint `width` wide from `a` to `b` on the road; with terrain, in pieces that
+## follow its height.
+static func _strip(chunks: Dictionary, layout: EstateLayout, a: Vector2, b: Vector2, width: float) -> void:
 	var along := b - a
 	if along.length() < 0.01:
+		return
+	if layout.terrain != null and along.length() > GroundBuilder.TERRAIN_PIECE:
+		var steps := ceili(along.length() / GroundBuilder.TERRAIN_PIECE)
+		for k in steps:
+			_strip(chunks, layout, a + along * k / steps, a + along * (k + 1) / steps, width)
 		return
 	var side := LaneGraph.right_of(along.normalized()) * width / 2.0
 	var key := Vector2i(floori((a.x + b.x) / 2.0 / CHUNK), floori((a.y + b.y) / 2.0 / CHUNK))
 	if not chunks.has(key):
 		chunks[key] = MeshParts.new()
 	var parts: MeshParts = chunks[key]
-	var y := GroundBuilder.ROAD_TOP + LIFT
+	var top := GroundBuilder.ROAD_TOP + LIFT
 	var c: Array[Vector2] = [a - side, b - side, b + side, a + side]
+	var y: Array[float] = [layout.height_at(a) + top, layout.height_at(b) + top, layout.height_at(b) + top, layout.height_at(a) + top]
 	var u := along.length() / 2.0
 	var uv: Array[Vector2] = [Vector2(0, 0), Vector2(u, 0), Vector2(u, width), Vector2(0, width)]
 	# Clockwise seen from above: Godot's front face.
 	for k: int in [0, 1, 2, 0, 2, 3]:
-		parts.add(Vector3(c[k].x, y, c[k].y), Vector3.UP, uv[k], Color.WHITE)
+		parts.add(Vector3(c[k].x, y[k], c[k].y), Vector3.UP, uv[k], Color.WHITE)

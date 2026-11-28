@@ -57,7 +57,15 @@ var areas: Array[Dictionary] = []
 ## being the yaw a person standing there looks along (0 looks towards -Z).
 var places: Dictionary = {}
 var spawn := Vector3.ZERO
+## The height of the ground, or null for a flat layout at y = 0. Grade it with this layout's roads
+## (terrain.grade(roads)) before building.
+var terrain: TerrainShape
 var chimney := Vector2.ZERO
+
+
+## The ground's height at `xz`: 0 on a flat layout.
+func height_at(xz: Vector2) -> float:
+	return 0.0 if terrain == null else terrain.height_at(xz)
 
 
 static func segment_rect(seg: Dictionary, grow: float = 0.0) -> Rect2:

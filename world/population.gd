@@ -123,7 +123,7 @@ static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed:
 		var patrol := pop.traffic.size() == PATROL
 		var car := CarBuilder.build_police(100 + pop.traffic.size()) if patrol else CarBuilder.build(kind, 100 + pop.traffic.size())
 		car.name = "Traffic%d" % pop.traffic.size()
-		car.position = Vector3(at.x, WorldBuilder.PARKED_DROP, at.y)
+		car.position = Vector3(at.x, lanes.height_at(at) + WorldBuilder.PARKED_DROP, at.y)
 		car.rotation.y = atan2(-info.dir.x, -info.dir.y)
 		cars.add_child(car)
 		var officer := BodyMesh.build_officer(100 + pop.traffic.size()) if patrol else null
@@ -208,7 +208,7 @@ func recycle_walkers(here: Vector2, ring: Vector2, look: Vector2, most: int) -> 
 			continue
 		var at := _walk.points[node]
 		_unpark(p)
-		p.global_position = Vector3(at.x, GroundBuilder.KERB_HEIGHT + 0.05, at.y)
+		p.global_position = Vector3(at.x, _walk.height_at(at) + GroundBuilder.KERB_HEIGHT + 0.05, at.y)
 		p.velocity = Vector3.ZERO
 		p.brain = PedBrain.new(_walk, node, _rng.randi())
 		about += 1
