@@ -86,6 +86,9 @@ func _init() -> void:
 	name = "Pedestrian"
 	_stand_up()
 	floor_snap_length = 0.3
+	# With no fall pressing them down (see _physics_process), blocking on a wall stopped a walker
+	# dead against a bumper it should slide along.
+	floor_block_on_wall = false
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.height = Player.HEIGHT
