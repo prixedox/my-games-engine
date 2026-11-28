@@ -3,11 +3,14 @@ extends RefCounted
 ## Today's city buildings, each one body with one mesh (a surface per shared material), built
 ## in its own frame with the street side at +Z like TownBuilder's rows. A spec is
 ## {kind: one of KINDS, rect: Rect2, front: Vector2 (unit, ±X or ±Z: the street side), seed: int};
-## a &"modern_block" also has `floors` (MIN_FLOORS..MAX_FLOORS).
+## a &"modern_block" also has `floors` (MIN_FLOORS..MAX_FLOORS), an &"office_tower" `floors`
+## (TOWER_MIN_FLOORS..TOWER_MAX_FLOORS).
 ##
 ## modern_block: a perimeter block round a courtyard. Rendered facades in muted paints, glass
 ##   balcony fronts, shops with signs and awnings all round the ground floor, and a gateway
 ##   through the front wing into the courtyard.
+## office_tower: a solid downtown tower: rendered floors in cool greys between vertical fins,
+##   shops round the ground floor, a parapet and plant room on the roof.
 ## motel: two storeys of numbered rooms, an open walkway along the upper floor, stairs at the right.
 ## car_wash: open drive-in bays under a canopy, an office at the left end.
 ## workshop: a hollow shed a car drives into through a 4 m roller door (see set_roller_door).
@@ -16,9 +19,15 @@ extends RefCounted
 ##
 ## People can walk in every one of them but the motel's rooms and the block's wings: see solid_rects.
 
-const KINDS: Array[StringName] = [&"modern_block", &"motel", &"car_wash", &"workshop", &"scrapyard", &"car_dealer"]
+const KINDS: Array[StringName] = [&"modern_block", &"office_tower", &"motel", &"car_wash", &"workshop", &"scrapyard", &"car_dealer"]
 const MIN_FLOORS := 3
 const MAX_FLOORS := 8
+const TOWER_MIN_FLOORS := 9
+const TOWER_MAX_FLOORS := 20
+## Office tower render: cool greys and blue greys, darker than the residential paints.
+## The lift and plant room on a tower's roof, counted in its height.
+const TOWER_PLANT := 3.0
+const TOWER_PAINTS: Array[Color] = [Color("9aa2a8"), Color("7f8a92"), Color("aeb2b0"), Color("8c96a4"), Color("6e7880")]
 const BAY := 3.2
 const GROUND_FLOOR := 4.2
 const FLOOR := 3.0
@@ -58,6 +67,7 @@ const MIN_SIZE := {
 	&"workshop": Vector2(9.0, 8.0),
 	&"scrapyard": Vector2(16.0, 16.0),
 	&"car_dealer": Vector2(12.0, 10.0),
+	&"office_tower": Vector2(16.0, 16.0),
 }
 const HEIGHTS := {&"motel": 6.3, &"car_wash": 4.5, &"workshop": 5.0, &"scrapyard": FENCE_HEIGHT, &"car_dealer": 5.0}
 
@@ -79,6 +89,10 @@ static func check(spec: Dictionary) -> String:
 		if minf(size.x, size.y) < MIN_BLOCK:
 			return "modern_block is %s, expected at least %.0f m each way for its wings and courtyard" % [size, MIN_BLOCK]
 		return ""
+	if spec.kind == &"office_tower":
+		var floors: int = spec.get("floors", 0)
+		if floors < TOWER_MIN_FLOORS or floors > TOWER_MAX_FLOORS:
+			return "office_tower has %d floors, expected %d..%d" % [floors, TOWER_MIN_FLOORS, TOWER_MAX_FLOORS]
 	var least: Vector2 = MIN_SIZE[spec.kind]
 	if size.x < least.x or size.y < least.y:
 		return "%s is %s along x back from the street, expected at least %s" % [spec.kind, size, least]
@@ -96,6 +110,8 @@ static func gate_x(size: Vector2) -> float:
 static func height_of(spec: Dictionary) -> float:
 	if spec.kind == &"modern_block":
 		return GROUND_FLOOR + (spec.floors - 1) * FLOOR
+	if spec.kind == &"office_tower":
+		return GROUND_FLOOR + (spec.floors - 1) * FLOOR + TOWER_PLANT
 	return HEIGHTS[spec.kind]
 
 
@@ -112,6 +128,8 @@ static func solid_rects(spec: Dictionary) -> Array[Rect2]:
 				Rect2(-hx, hz - WING, size.x, WING), Rect2(-hx, -hz, size.x, WING),
 				Rect2(-hx, -hz + WING, WING, size.y - WING * 2.0), Rect2(hx - WING, -hz + WING, WING, size.y - WING * 2.0),
 			]
+		&"office_tower":
+			local = [Rect2(-hx, -hz, size.x, size.y)]
 		&"motel":
 			local = [Rect2(-hx, -hz, size.x - MOTEL_STAIR, size.y - MOTEL_WALKWAY)]
 	var out: Array[Rect2] = []
@@ -199,6 +217,7 @@ static func mesh_for(spec: Dictionary) -> ArrayMesh:
 		var size := TownBuilder.row_size(spec)
 		match spec.kind:
 			&"modern_block": _block(tools, spec, size)
+			&"office_tower": _tower(tools, spec, size)
 			&"motel": _motel(tools, spec, size)
 			&"car_wash": _car_wash(tools, spec, size)
 			&"workshop": _workshop(tools, spec, size)
@@ -210,6 +229,10 @@ static func mesh_for(spec: Dictionary) -> ArrayMesh:
 
 static func paint_of(seed: int, k := 0) -> Color:
 	return PAINTS[posmod(hash([seed, k]), PAINTS.size())]
+
+
+static func tower_paint(seed: int) -> Color:
+	return TOWER_PAINTS[posmod(seed, TOWER_PAINTS.size())]
 
 
 # --- One face of a building: `p0` its bottom left corner seen from outside, `right` along it,
@@ -332,8 +355,13 @@ static func _outer_face(tools: Dictionary, spec: Dictionary, p0: Vector3, right:
 			var y := GROUND_FLOOR + (fl - 1) * FLOOR
 			_face_box(trim, p0, right, normal, k * bay + 0.2, bay - 0.4, y - 0.15, 0.15, 0.0, 1.3, Color("d8d6d0"))
 			_glass_front(tools, p0, right, normal, k * bay + 0.25, (k + 1) * bay - 0.25, y, 1.25)
-	# Ground floor: a dark band of shopfronts two bays wide, one sign and awning each.
-	_face_box(trim, p0, right, normal, 0.0, length, GROUND_FLOOR - 0.35, 0.35, 0.0, 0.25, Color("dedad2"))
+	_shopfronts(tools, spec, p0, right, normal, length, bays, face, gate_at)
+
+
+## The ground floor along a face of `bays` bays: a dark band of shopfronts two bays wide, one sign
+## and awning each, and the gateway's unit where `gate_at` (local x, or negative for none) falls.
+static func _shopfronts(tools: Dictionary, spec: Dictionary, p0: Vector3, right: Vector3, normal: Vector3, length: float, bays: int, face: int, gate_at: float) -> void:
+	_face_box(tool_for(tools, &"trim"), p0, right, normal, 0.0, length, GROUND_FLOOR - 0.35, 0.35, 0.0, 0.25, Color("dedad2"))
 	var units := maxi(bays / 2, 1)
 	var unit := length / units
 	for u in units:
@@ -406,6 +434,41 @@ static func _block_roof(tools: Dictionary, size: Vector2, height: float) -> void
 		TownBuilder.cbox(trim, Vector3(ring.x * 2.0, 0.7, 0.25), Vector3(0, height, -ring.y), cap)
 		TownBuilder.cbox(trim, Vector3(0.25, 0.7, ring.y * 2.0), Vector3(ring.x, height, 0), cap)
 		TownBuilder.cbox(trim, Vector3(0.25, 0.7, ring.y * 2.0), Vector3(-ring.x, height, 0), cap)
+
+
+# --- office_tower
+
+static func _tower(tools: Dictionary, spec: Dictionary, size: Vector2) -> void:
+	var hx := size.x / 2.0
+	var hz := size.y / 2.0
+	var height := height_of(spec) - TOWER_PLANT
+	var paint := tower_paint(spec.seed)
+	var trim := tool_for(tools, &"trim")
+	var fin := paint.darkened(0.35)
+	var faces := [
+		[Vector3(-hx, 0, hz), Vector3.RIGHT, Vector3.BACK, size.x], [Vector3(hx, 0, hz), Vector3.FORWARD, Vector3.RIGHT, size.y],
+		[Vector3(hx, 0, -hz), Vector3.LEFT, Vector3.FORWARD, size.x], [Vector3(-hx, 0, -hz), Vector3.BACK, Vector3.LEFT, size.y],
+	]
+	for f in 4:
+		var face: Array = faces[f]
+		var length: float = face[3]
+		var bays := int(maxf(roundf(length / BAY), 2.0))
+		var bay := length / bays
+		_render(tools, face[0], face[1], face[2], 0.0, length, bays, GROUND_FLOOR, height, paint, hash([spec.seed, f]))
+		# Vertical fins between the bays draw the eye up, as on an office tower, not a housing block.
+		for k in range(0, bays + 1):
+			_face_box(trim, face[0], face[1], face[2], k * bay - 0.12, 0.24, GROUND_FLOOR, height - GROUND_FLOOR, 0.0, 0.35, fin)
+		_shopfronts(tools, spec, face[0], face[1], face[2], length, bays, f, -1.0)
+	var roof := tool_for(tools, &"roof")
+	TownBuilder.quad(roof, [Vector3(-hx, height, -hz), Vector3(hx, height, -hz), Vector3(hx, height, hz), Vector3(-hx, height, hz)],
+		Vector3.UP, [Vector2(0, 0), Vector2(size.x / 4.0, 0), Vector2(size.x / 4.0, size.y / 4.0), Vector2(0, size.y / 4.0)], Color.WHITE)
+	var cap := fin
+	TownBuilder.cbox(trim, Vector3(size.x, 1.0, 0.3), Vector3(0, height, hz - 0.15), cap)
+	TownBuilder.cbox(trim, Vector3(size.x, 1.0, 0.3), Vector3(0, height, -hz + 0.15), cap)
+	TownBuilder.cbox(trim, Vector3(0.3, 1.0, size.y), Vector3(hx - 0.15, height, 0), cap)
+	TownBuilder.cbox(trim, Vector3(0.3, 1.0, size.y), Vector3(-hx + 0.15, height, 0), cap)
+	# The lift and plant room.
+	TownBuilder.cbox(trim, Vector3(size.x * 0.4, TOWER_PLANT, size.y * 0.35), Vector3(0, height, -size.y * 0.1), paint.darkened(0.15))
 
 
 # --- motel
@@ -741,6 +804,8 @@ static func _colliders(spec: Dictionary, size: Vector2) -> Array[AABB]:
 				AABB(Vector3(g1, 0, hz - WING), Vector3(hx - g1, h, WING)),
 				AABB(Vector3(g0, GATE.y, hz - WING), Vector3(GATE.x, h - GATE.y, WING)),
 			])
+		&"office_tower":
+			out.append(AABB(Vector3(-hx, 0, -hz), Vector3(size.x, height_of(spec) - TOWER_PLANT, size.y)))
 		&"motel":
 			var front := hz - MOTEL_WALKWAY
 			out.append_array([

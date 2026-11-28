@@ -97,17 +97,17 @@ static func _works(tools: Dictionary, spec: Dictionary) -> void:
 	TownBuilder.cbox(st, Vector3(r.size.x, spec.height, r.size.y), Vector3(r.get_center().x, 0, r.get_center().y), tint)
 
 
-## A modern building as a box of its height: a block lit-window facades all round under a flat roof,
+## A modern building as a box of its height: a block or tower lit-window facades all round under a flat roof,
 ## the small businesses plain in their paint.
 static func _modern(tools: Dictionary, spec: Dictionary) -> void:
 	var r: Rect2 = spec.rect
 	var height := ModernBuilder.height_of(spec)
 	var c := Vector3(r.get_center().x, 0, r.get_center().y)
-	if spec.kind != &"modern_block":
+	if not spec.kind in [&"modern_block", &"office_tower"]:
 		TownBuilder.cbox(TownBuilder.tool_for(tools, TownBuilder.material(&"trim")), Vector3(r.size.x, height, r.size.y), c, ModernBuilder.paint_of(spec.seed))
 		return
 	var facade := ModernBuilder.tool_for(tools, &"facade")
-	var paint := ModernBuilder.paint_of(spec.seed)
+	var paint := ModernBuilder.tower_paint(spec.seed) if spec.kind == &"office_tower" else ModernBuilder.paint_of(spec.seed)
 	var hx := r.size.x / 2.0
 	var hz := r.size.y / 2.0
 	for w: Array in [[Vector3(0, 0, hz), Vector3.RIGHT, r.size.x], [Vector3(0, 0, -hz), Vector3.LEFT, r.size.x], [Vector3(hx, 0, 0), Vector3.FORWARD, r.size.y], [Vector3(-hx, 0, 0), Vector3.BACK, r.size.y]]:

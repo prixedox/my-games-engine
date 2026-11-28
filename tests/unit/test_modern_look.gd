@@ -10,6 +10,8 @@ func _spec(kind: StringName, front: Vector2) -> Dictionary:
 	var spec := {kind = kind, rect = Rect2(Vector2(100, 100), size), front = front, seed = 7}
 	if kind == &"modern_block":
 		spec.floors = 5
+	if kind == &"office_tower":
+		spec.floors = 16
 	return spec
 
 
@@ -49,6 +51,11 @@ func test_a_bad_spec_is_refused_with_what_is_wrong() -> void:
 	var block := _spec(&"modern_block", Vector2(0, 1))
 	block.floors = 12
 	assert_string_contains(ModernBuilder.check(block), "12 floors")
+	var low := _spec(&"office_tower", Vector2(0, 1))
+	low.floors = 5
+	assert_string_contains(ModernBuilder.check(low), "5 floors")
+	low.floors = ModernBuilder.TOWER_MAX_FLOORS + 1
+	assert_string_contains(ModernBuilder.check(low), "expected 9..20")
 	var tiny := _spec(&"workshop", Vector2(0, 1))
 	tiny.rect = Rect2(0, 0, 5, 5)
 	assert_string_contains(ModernBuilder.check(tiny), "expected at least")
@@ -133,3 +140,21 @@ func test_the_skyline_stands_in_for_modern_buildings() -> void:
 	autofree(sky)
 	var town: MeshInstance3D = sky.get_node("Town")
 	assert_almost_eq(town.get_aabb().end.y, ModernBuilder.height_of(l.buildings[0]), 0.01)
+
+
+func test_a_tower_is_solid_all_the_way_up_and_its_people_stay_outside() -> void:
+	var spec := _spec(&"office_tower", Vector2(0, 1))
+	var b := _build(spec)
+	var c: Vector2 = spec.rect.get_center()
+	assert_true(_solid_at(b, Vector3(c.x, 2.0, c.y)), "solid at the street")
+	assert_true(_solid_at(b, Vector3(c.x, ModernBuilder.height_of(spec) - ModernBuilder.TOWER_PLANT - 1.0, c.y)), "and under the roof")
+	assert_eq(ModernBuilder.solid_rects(spec), [spec.rect] as Array[Rect2], "nobody walks inside")
+
+
+func test_the_skyline_stands_in_for_towers() -> void:
+	var l := EstateLayout.new()
+	l.size = Vector2(300, 300)
+	l.buildings.append(_spec(&"office_tower", Vector2(0, 1)))
+	var sky := Skyline.build(l)
+	autofree(sky)
+	assert_almost_eq((sky.get_node("Town") as MeshInstance3D).get_aabb().end.y, ModernBuilder.height_of(l.buildings[0]), 0.01)
