@@ -79,6 +79,13 @@ Status: [ ] open, [x] done.
 - Noted by Outhold (2026-11-24), not asked for: FollowCamera had no snap on a teleport (done in addon
   3312efe; Outhold dropped its own), and shake() adds trauma where Outhold used the larger
   of the two, so a blast plus its impact now stack to the 1.0 cap.
+- [x] 15. Traffic on Come Up's grid (asked 2026-11-28, for milestone 4.9): LaneGraph cuts roads where they
+      cross, a dead-end lane turns back into its own reverse lane, and `lane_offset` per road. TrafficDriver
+      drives past parked cars beside its lane, turns round at a dead end forward and back, asks for a junction
+      within its braking distance, gives up an overtake when a car comes the other way, and the one of two cars
+      stuck nose to nose that strayed from its lane backs off. A 3-minute soak of 14 cars on Come Up's district
+      with every kerb slot filled ends with no car still for over 7 s; a car turning right into a 9 m street
+      can still swing wide enough to bump the car waiting at the stop line.
 - Tried and dropped (2026-11-24): stepping calm far pedestrians at 30 Hz. All 32 at 30 Hz took Come Up's
   crowd from 5.4 to 4.5 ms a frame, so the far ones alone would save about 0.5 ms; reverted. What is left
   is mostly the physics server's own step for 32 character bodies, not our queries.

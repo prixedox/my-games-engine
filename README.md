@@ -96,6 +96,15 @@ when the playing strike lands, for dealing the hit. `hold_heavy()` draws the too
 `STAGGER_S`; both cut a strike or a held blow short, and `is_staggered()` covers either. The game moves the body
 and decides what can be done while staggered.
 
+## Traffic lanes
+
+`LaneGraph.from_layout` cuts each road where another road ends on it or crosses it, so T and + crossings
+are both junctions, and links every lane end to the lanes it can turn into. A lane that ends with no road
+beyond (at the map edge, say) stops `DEAD_END_ROOM` short and turns round into its own reverse lane. Lanes
+sit a quarter of the road's width off its centre; a road's `lane_offset` sets that instead. `TrafficDriver`
+drives past a parked car whose side stays `PARKED_CLEARANCE` clear of its own (a lane about 2.1 m in from
+the middle of kerbside parking, for 1.8 m wide cars), and turns round at a dead end forward and back.
+
 ## Ready-made people
 
 A game can swap the built-in low-poly bodies for realistic people made with MakeHuman: call

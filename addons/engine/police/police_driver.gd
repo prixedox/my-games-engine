@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if _swing_s > 0.0:
 		var info: Dictionary = brain.graph.lanes[brain.lane]
-		aim -= LaneGraph.right_of(info.dir) * info.width / 2.0
+		aim -= LaneGraph.right_of(info.dir) * info.offset * 2.0
 	_drive(aim, want)
 
 
