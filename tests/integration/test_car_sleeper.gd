@@ -85,3 +85,18 @@ func test_a_freeze_the_game_made_is_left_alone() -> void:
 	await wait_physics_frames(10)
 	assert_true(car.freeze, "a game's freeze holds with a car near")
 	assert_false(car.resting)
+
+
+func test_a_second_target_keeps_the_cars_round_it_awake() -> void:
+	var far := _parked(Vector3(WorldStreamer.UNLOAD_RADIUS + 50.0, 0, 0))
+	await get_tree().physics_frame
+	assert_false(far.visible, "asleep far from the only target")
+	var second := Node3D.new()
+	add_child_autofree(second)
+	second.global_position = far.global_position
+	_sleeper.add_target(second)
+	await get_tree().physics_frame
+	assert_true(far.visible, "awake beside the second target")
+	_sleeper.remove_target(second)
+	await get_tree().physics_frame
+	assert_false(far.visible, "asleep again once that target leaves")
