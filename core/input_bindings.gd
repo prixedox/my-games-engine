@@ -38,15 +38,26 @@ const MOUSE_ACTIONS := {
 	"prev_weapon": MOUSE_BUTTON_WHEEL_UP,
 }
 
+## The gamepad's right stick turns the view (FollowCamera reads these): action -> [axis, direction].
+const STICK_ACTIONS := {
+	"look_left": [JOY_AXIS_RIGHT_X, -1.0],
+	"look_right": [JOY_AXIS_RIGHT_X, 1.0],
+	"look_up": [JOY_AXIS_RIGHT_Y, -1.0],
+	"look_down": [JOY_AXIS_RIGHT_Y, 1.0],
+}
+## Stick travel ignored around the centre, where worn sticks rest off zero.
+const STICK_DEADZONE := 0.2
 
 
-
-## Binds the engine's set: KEY_ACTIONS and MOUSE_ACTIONS.
+## Binds the engine's set: KEY_ACTIONS, MOUSE_ACTIONS and STICK_ACTIONS.
 static func bind_defaults() -> void:
 	for action: String in KEY_ACTIONS:
 		_add(action, key(KEY_ACTIONS[action]))
 	for action: String in MOUSE_ACTIONS:
 		_add(action, mouse(MOUSE_ACTIONS[action]))
+	for action: String in STICK_ACTIONS:
+		_add(action, stick(STICK_ACTIONS[action][0], STICK_ACTIONS[action][1]))
+		InputMap.action_set_deadzone(action, STICK_DEADZONE)
 
 
 ## Binds a game's own actions, `{"dodge": [key(KEY_C)], "lock_on": [key(KEY_Q), mouse(MOUSE_BUTTON_MIDDLE)]}`.
@@ -73,6 +84,14 @@ static func key(code: Key) -> InputEventKey:
 static func mouse(button: MouseButton) -> InputEventMouseButton:
 	var event := InputEventMouseButton.new()
 	event.button_index = button
+	return event
+
+
+## One direction of a gamepad axis.
+static func stick(axis: JoyAxis, direction: float) -> InputEventJoypadMotion:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = direction
 	return event
 
 
