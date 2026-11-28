@@ -10,6 +10,8 @@ const ARM_MARGIN := 0.25
 const PITCH_MIN_DEG := -60.0
 const PITCH_MAX_DEG := 35.0
 const MOUSE_RADIANS_PER_PIXEL := 0.0025
+## The right stick pushed all the way turns the view this fast (InputBindings.STICK_ACTIONS).
+const STICK_RADIANS_PER_S := 3.0
 const FOLLOW_RATE := 12.0
 ## A target that moves further than this in one physics frame, and SNAP_JUMP times further than in
 ## the frame before, was teleported: the view jumps with it instead of gliding across the map, and
@@ -246,12 +248,22 @@ func look(relative: Vector2) -> void:
 	pitch -= relative.y * MOUSE_RADIANS_PER_PIXEL * sensitivity
 
 
+## The right stick, when the game binds the look_* actions (InputBindings.bind_defaults does).
+func _stick_look(delta: float) -> void:
+	if not InputMap.has_action("look_left"):
+		return
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if stick != Vector2.ZERO:
+		look(stick * STICK_RADIANS_PER_S * delta / MOUSE_RADIANS_PER_PIXEL)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look(event.relative)
 
 
 func _process(delta: float) -> void:
+	_stick_look(delta)
 	if not is_first_person():
 		return
 	var feet := _eyes.get_global_transform_interpolated().origin

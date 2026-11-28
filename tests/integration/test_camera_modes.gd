@@ -89,3 +89,21 @@ func test_a_target_flying_fast_and_steady_is_followed_not_snapped() -> void:
 	var behind := _camera.global_position.distance_to(target.global_position + Vector3.UP * _camera.target_height)
 	assert_gt(behind, 1.0, "the view lags a ship at 900 m/s as it always did")
 	assert_gt(_camera.camera.fov, FollowCamera.FOV_DEG + 5.0, "and widens with the speed")
+
+
+func test_the_right_stick_turns_the_view() -> void:
+	var cam := FollowCamera.new()
+	add_child_autofree(cam)
+	var yaw := cam.yaw
+	var pitch := cam.pitch
+	Input.action_press("look_right", 1.0)
+	Input.action_press("look_down", 0.5)
+	for k in 30:
+		await get_tree().process_frame
+	Input.action_release("look_right")
+	Input.action_release("look_down")
+	assert_lt(cam.yaw, yaw - 0.5, "full right turns right, about STICK_RADIANS_PER_S")
+	assert_lt(cam.pitch, pitch - 0.1, "half down looks down")
+	var still := cam.yaw
+	await get_tree().process_frame
+	assert_eq(cam.yaw, still, "a centred stick leaves the view alone")
