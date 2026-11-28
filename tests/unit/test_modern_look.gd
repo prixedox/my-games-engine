@@ -158,3 +158,20 @@ func test_the_skyline_stands_in_for_towers() -> void:
 	var sky := Skyline.build(l)
 	autofree(sky)
 	assert_almost_eq((sky.get_node("Town") as MeshInstance3D).get_aabb().end.y, ModernBuilder.height_of(l.buildings[0]), 0.01)
+
+
+func test_a_house_stands_back_behind_its_front_garden_with_a_gate_to_each_door() -> void:
+	for kind: StringName in [&"house", &"semi_house"]:
+		var spec := _spec(kind, Vector2(0, 1))
+		var b := _build(spec)
+		var r: Rect2 = spec.rect
+		var garden_z := r.end.y - ModernBuilder.GARDEN_FRONT / 2.0
+		assert_false(_solid_at(b, Vector3(r.get_center().x + 2.0, 0.5, garden_z)), "%s: open front garden" % kind)
+		assert_true(_solid_at(b, Vector3(r.get_center().x, 1.0, r.end.y - ModernBuilder.GARDEN_FRONT - 2.0)), "%s: the house behind it" % kind)
+		var size := TownBuilder.row_size(spec)
+		var doors := 2 if kind == &"semi_house" else 1
+		for u in doors:
+			var gate_x: float = r.get_center().x + ModernBuilder._door_x(spec, size, u)
+			assert_false(_solid_at(b, Vector3(gate_x, 0.5, r.end.y)), "%s: a gate in the front fence" % kind)
+		assert_true(_solid_at(b, Vector3(r.position.x + 0.3, 0.5, r.end.y)), "%s: fence elsewhere along the front" % kind)
+		assert_true(_solid_at(b, Vector3(r.position.x, 0.5, r.get_center().y)), "%s: and down the side" % kind)

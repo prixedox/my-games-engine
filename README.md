@@ -139,7 +139,8 @@ Besides the estate's panel blocks and the old town, `EstateLayout.buildings` tak
 (`ModernBuilder.KINDS`), each `{kind, rect, front, seed}` with `front` the street side:
 `modern_block` (a perimeter block of `floors` 3 to 8 round a courtyard, with shops all round and a gateway in
 the front), `office_tower` (a solid downtown tower of `floors` 9 to 20, shops round its foot, at least
-16 m each way), `motel`, `car_wash`, `workshop` (a car drives in; `ModernBuilder.set_roller_door` shuts it),
+16 m each way), `house` and `semi_house` (suburban two-storey houses, a semi a mirrored pair, behind a 5 m
+front garden on a plot fenced all round with a gate at each path; at least 11 × 17 m, a semi 16 × 17 m), `motel`, `car_wash`, `workshop` (a car drives in; `ModernBuilder.set_roller_door` shuts it),
 `scrapyard` and `car_dealer` (its lot is the layout's own `parking` and parked cars). `ModernBuilder.check`
 says what a spec lacks, and `validate` reports it. Courtyards, yards, sheds and forecourts are walkable, so
 props, pickups and places can go inside them; pave a courtyard with an `areas` entry.

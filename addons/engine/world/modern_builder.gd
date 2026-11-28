@@ -11,6 +11,9 @@ extends RefCounted
 ##   through the front wing into the courtyard.
 ## office_tower: a solid downtown tower: rendered floors in cool greys between vertical fins,
 ##   shops round the ground floor, a parapet and plant room on the roof.
+## house, semi_house: a suburban two-storey house (semi_house: a mirrored pair sharing a party wall)
+##   under a gable roof, set back behind a front garden with a path to each door, its plot fenced
+##   all round with a gate in the front fence.
 ## motel: two storeys of numbered rooms, an open walkway along the upper floor, stairs at the right.
 ## car_wash: open drive-in bays under a canopy, an office at the left end.
 ## workshop: a hollow shed a car drives into through a 4 m roller door (see set_roller_door).
@@ -19,7 +22,7 @@ extends RefCounted
 ##
 ## People can walk in every one of them but the motel's rooms and the block's wings: see solid_rects.
 
-const KINDS: Array[StringName] = [&"modern_block", &"office_tower", &"motel", &"car_wash", &"workshop", &"scrapyard", &"car_dealer"]
+const KINDS: Array[StringName] = [&"modern_block", &"office_tower", &"house", &"semi_house", &"motel", &"car_wash", &"workshop", &"scrapyard", &"car_dealer"]
 const MIN_FLOORS := 3
 const MAX_FLOORS := 8
 const TOWER_MIN_FLOORS := 9
@@ -59,6 +62,16 @@ const MOTEL_STAIR_RUN := 4.0
 const WASH_BAY := 4.5
 const WASH_OFFICE := 4.0
 const YARD_GATE := 6.0
+## A suburban house: its front garden, depth, gap to the plot's sides, widest unit, eaves, roof pitch
+## (rise over depth), and the garden fence's height and gate.
+const GARDEN_FRONT := 5.0
+const HOUSE_DEPTH := 9.0
+const HOUSE_SIDE_GAP := 2.0
+const HOUSE_MAX_WIDTH := 10.0
+const HOUSE_EAVES := 6.0
+const HOUSE_PITCH := 0.35
+const GARDEN_FENCE := 1.0
+const GARDEN_GATE := 1.2
 const FENCE_HEIGHT := 2.2
 ## Smallest footprint of each kind, along the street x back from it.
 const MIN_SIZE := {
@@ -68,8 +81,10 @@ const MIN_SIZE := {
 	&"scrapyard": Vector2(16.0, 16.0),
 	&"car_dealer": Vector2(12.0, 10.0),
 	&"office_tower": Vector2(16.0, 16.0),
+	&"house": Vector2(11.0, GARDEN_FRONT + HOUSE_DEPTH + 3.0),
+	&"semi_house": Vector2(16.0, GARDEN_FRONT + HOUSE_DEPTH + 3.0),
 }
-const HEIGHTS := {&"motel": 6.3, &"car_wash": 4.5, &"workshop": 5.0, &"scrapyard": FENCE_HEIGHT, &"car_dealer": 5.0}
+const HEIGHTS := {&"house": HOUSE_EAVES + HOUSE_DEPTH * HOUSE_PITCH, &"semi_house": HOUSE_EAVES + HOUSE_DEPTH * HOUSE_PITCH, &"motel": 6.3, &"car_wash": 4.5, &"workshop": 5.0, &"scrapyard": FENCE_HEIGHT, &"car_dealer": 5.0}
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -130,6 +145,8 @@ static func solid_rects(spec: Dictionary) -> Array[Rect2]:
 			]
 		&"office_tower":
 			local = [Rect2(-hx, -hz, size.x, size.y)]
+		&"house", &"semi_house":
+			local = [_house_rect(spec, size)]
 		&"motel":
 			local = [Rect2(-hx, -hz, size.x - MOTEL_STAIR, size.y - MOTEL_WALKWAY)]
 	var out: Array[Rect2] = []
@@ -218,6 +235,7 @@ static func mesh_for(spec: Dictionary) -> ArrayMesh:
 		match spec.kind:
 			&"modern_block": _block(tools, spec, size)
 			&"office_tower": _tower(tools, spec, size)
+			&"house", &"semi_house": _house(tools, spec, size)
 			&"motel": _motel(tools, spec, size)
 			&"car_wash": _car_wash(tools, spec, size)
 			&"workshop": _workshop(tools, spec, size)
@@ -469,6 +487,122 @@ static func _tower(tools: Dictionary, spec: Dictionary, size: Vector2) -> void:
 	TownBuilder.cbox(trim, Vector3(0.3, 1.0, size.y), Vector3(-hx + 0.15, height, 0), cap)
 	# The lift and plant room.
 	TownBuilder.cbox(trim, Vector3(size.x * 0.4, TOWER_PLANT, size.y * 0.35), Vector3(0, height, -size.y * 0.1), paint.darkened(0.15))
+
+
+# --- house, semi_house
+
+static func _house_units(spec: Dictionary) -> int:
+	return 2 if spec.kind == &"semi_house" else 1
+
+
+## The house's footprint in its own frame (x along the street, y as local Z).
+static func _house_rect(spec: Dictionary, size: Vector2) -> Rect2:
+	var units := _house_units(spec)
+	var width := minf((size.x - HOUSE_SIDE_GAP * 2.0) / units, HOUSE_MAX_WIDTH) * units
+	var front := size.y / 2.0 - GARDEN_FRONT
+	return Rect2(-width / 2.0, front - HOUSE_DEPTH, width, HOUSE_DEPTH)
+
+
+## Local x of unit `u`'s front door middle: the outer end of each half of a pair.
+static func _door_x(spec: Dictionary, size: Vector2, u: int) -> float:
+	var r := _house_rect(spec, size)
+	if _house_units(spec) == 1:
+		return r.position.x + r.size.x * 0.3
+	return r.position.x + 1.4 if u == 0 else r.end.x - 1.4
+
+
+static func _house(tools: Dictionary, spec: Dictionary, size: Vector2) -> void:
+	var r := _house_rect(spec, size)
+	var units := _house_units(spec)
+	var unit := r.size.x / units
+	var zf := r.end.y
+	var zb := r.position.y
+	var trim := tool_for(tools, &"trim")
+	for u in units:
+		var x0 := r.position.x + u * unit
+		var paint := paint_of(spec.seed, u)
+		var bays := maxf(roundf(unit / BAY), 1.0)
+		_render(tools, Vector3(x0, 0, zf), Vector3.RIGHT, Vector3.BACK, 0.0, unit, bays, 0.0, HOUSE_EAVES, paint, hash([spec.seed, u, 0]))
+		_render(tools, Vector3(x0 + unit, 0, zb), Vector3.LEFT, Vector3.FORWARD, 0.0, unit, bays, 0.0, HOUSE_EAVES, paint, hash([spec.seed, u, 1]))
+		var door := _door_x(spec, size, u) - x0
+		_face_box(trim, Vector3(x0, 0, zf), Vector3.RIGHT, Vector3.BACK, door - 0.5, 1.0, 0.0, 2.2, 0.0, 0.1, Color("4a3424"))
+		# A little canopy over the door.
+		_face_box(trim, Vector3(x0, 0, zf), Vector3.RIGHT, Vector3.BACK, door - 0.8, 1.6, 2.45, 0.12, 0.0, 1.0, Color("e4e0d6"))
+		var mid := _door_x(spec, size, u)
+		_floor(tools, Rect2(mid - 0.6, zf, 1.2, size.y / 2.0 - zf), &"concrete_floor")
+	var bays := maxf(roundf(HOUSE_DEPTH / BAY), 1.0)
+	_render(tools, Vector3(r.position.x, 0, zb), Vector3.BACK, Vector3.LEFT, 0.0, HOUSE_DEPTH, bays, 0.0, HOUSE_EAVES, paint_of(spec.seed, 0), hash([spec.seed, 2]))
+	_render(tools, Vector3(r.end.x, 0, zf), Vector3.FORWARD, Vector3.RIGHT, 0.0, HOUSE_DEPTH, bays, 0.0, HOUSE_EAVES, paint_of(spec.seed, units - 1), hash([spec.seed, 3]))
+	_house_roof(tools, spec, r)
+	for run: Array in _garden_runs(spec, size):
+		_garden_fence(tools, run[0], run[1], spec.seed)
+
+
+## A gable roof with its ridge along the street, overhanging a little all round, and a chimney.
+static func _house_roof(tools: Dictionary, spec: Dictionary, r: Rect2) -> void:
+	var roof := TownBuilder.tool_for(tools, TownBuilder.material(&"roof"))
+	var rise := HOUSE_DEPTH * HOUSE_PITCH
+	var zc := r.get_center().y
+	var eave := HOUSE_DEPTH / 2.0 + 0.4
+	var ridge := HOUSE_EAVES + rise
+	var x0 := r.position.x - 0.3
+	var x1 := r.end.x + 0.3
+	var slope := Vector2(eave, rise).length()
+	var y_eave := HOUSE_EAVES - 0.4 * HOUSE_PITCH
+	for side: float in [1.0, -1.0]:
+		var n := Vector3(0, eave, side * rise).normalized()
+		var a := Vector3(x0 if side > 0 else x1, ridge, zc)
+		var b := Vector3(x1 if side > 0 else x0, ridge, zc)
+		var u := (x1 - x0) / 2.4
+		TownBuilder.quad(roof, [a, b, Vector3(b.x, y_eave, zc + eave * side), Vector3(a.x, y_eave, zc + eave * side)], n,
+			[Vector2(0, 0), Vector2(u, 0), Vector2(u, slope / 2.4), Vector2(0, slope / 2.4)], Color.WHITE)
+	var gable := tool_for(tools, &"render")
+	var half := HOUSE_DEPTH / 2.0
+	for end: Array in [[r.position.x, -1.0, 0], [r.end.x, 1.0, _house_units(spec) - 1]]:
+		var ex: float = end[0]
+		var s: float = end[1]
+		TownBuilder.tri(gable, [Vector3(ex, HOUSE_EAVES, zc + half * s), Vector3(ex, ridge, zc), Vector3(ex, HOUSE_EAVES, zc - half * s)], Vector3(s, 0, 0), paint_of(spec.seed, end[2]))
+	TownBuilder.cbox(TownBuilder.tool_for(tools, TownBuilder.material(&"brick")), Vector3(0.6, rise + 1.0, 0.7), Vector3(r.position.x + r.size.x * 0.25, HOUSE_EAVES + 0.2, zc - 1.0), Color.WHITE)
+
+
+## The garden fence as [from, to] runs in the house's frame: round the plot with a gate gap at each
+## path in the front, and for a pair a fence down the middle of the front and back gardens.
+static func _garden_runs(spec: Dictionary, size: Vector2) -> Array:
+	var hx := size.x / 2.0
+	var hz := size.y / 2.0
+	var r := _house_rect(spec, size)
+	var gates: Array[float] = []
+	for u in _house_units(spec):
+		gates.append(_door_x(spec, size, u))
+	gates.sort()
+	var runs := []
+	var x := -hx
+	for g in gates:
+		runs.append([Vector3(x, 0, hz), Vector3(g - GARDEN_GATE / 2.0, 0, hz)])
+		x = g + GARDEN_GATE / 2.0
+	runs.append([Vector3(x, 0, hz), Vector3(hx, 0, hz)])
+	runs.append([Vector3(hx, 0, hz), Vector3(hx, 0, -hz)])
+	runs.append([Vector3(hx, 0, -hz), Vector3(-hx, 0, -hz)])
+	runs.append([Vector3(-hx, 0, -hz), Vector3(-hx, 0, hz)])
+	if _house_units(spec) == 2:
+		var mid := r.get_center().x
+		runs.append([Vector3(mid, 0, hz), Vector3(mid, 0, r.end.y)])
+		runs.append([Vector3(mid, 0, r.position.y), Vector3(mid, 0, -hz)])
+	return runs
+
+
+## A low board fence from `a` to `b`: boards between posts, white or stained by `seed`.
+static func _garden_fence(tools: Dictionary, a: Vector3, b: Vector3, seed: int) -> void:
+	var length := a.distance_to(b)
+	if length < 0.1:
+		return
+	var dir := (b - a) / length
+	var st := tool_for(tools, &"trim")
+	var colour := Color("e8e4dc") if posmod(seed, 2) == 0 else Color("7a5a3c")
+	var posts := ceili(length / 2.0)
+	for k in posts + 1:
+		TownBuilder.cbox(st, Vector3(0.1, GARDEN_FENCE + 0.1, 0.1), a + dir * length * k / posts, colour.darkened(0.15))
+	TownBuilder.cbox(st, dir.abs() * length + (Vector3.ONE - dir.abs()) * Vector3(0.04, GARDEN_FENCE - 0.15, 0.04), (a + b) / 2.0 + Vector3.UP * 0.1, colour)
 
 
 # --- motel
@@ -804,6 +938,13 @@ static func _colliders(spec: Dictionary, size: Vector2) -> Array[AABB]:
 				AABB(Vector3(g1, 0, hz - WING), Vector3(hx - g1, h, WING)),
 				AABB(Vector3(g0, GATE.y, hz - WING), Vector3(GATE.x, h - GATE.y, WING)),
 			])
+		&"house", &"semi_house":
+			var r := _house_rect(spec, size)
+			out.append(AABB(Vector3(r.position.x, 0, r.position.y), Vector3(r.size.x, HOUSE_EAVES, r.size.y)))
+			for run: Array in _garden_runs(spec, size):
+				var a: Vector3 = run[0]
+				var b: Vector3 = run[1]
+				out.append(AABB(a.min(b) - Vector3(0.05, 0, 0.05), (b - a).abs() + Vector3(0.1, GARDEN_FENCE, 0.1)))
 		&"office_tower":
 			out.append(AABB(Vector3(-hx, 0, -hz), Vector3(size.x, height_of(spec) - TOWER_PLANT, size.y)))
 		&"motel":
