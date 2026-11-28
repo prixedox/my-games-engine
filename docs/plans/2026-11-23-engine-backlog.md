@@ -73,10 +73,11 @@ Status: [ ] open, [x] done.
   Come Up will ask when something needs it; the first use would be gripping a steering wheel.
 - Deferred, per Come Up (2026-11-23), to raise in its perf pass (milestone 4.8) or when needed:
   physics LOD for far pedestrians (move_and_slide and StepUp are what is left, about 35 us each per walker),
-  painted kerbside parking bays, street props (lamps lit by NightLights, bus stops, bins, benches), and a
-  neutral or per-game set of old-town shop signs in place of the Czech TOWN_SIGNS.
-- Noted by Outhold (2026-11-24), not asked for: FollowCamera has no snap on a teleport (Outhold calls
-  follow() again when the view is over 5 m off), and shake() adds trauma where Outhold used the larger
+  painted kerbside parking bays, and a neutral or per-game set of old-town shop signs in place of the Czech
+  TOWN_SIGNS. Street props are done (addon 0017892: `modern_lamp`, `bus_stop`; bins and benches reuse the
+  estate's).
+- Noted by Outhold (2026-11-24), not asked for: FollowCamera had no snap on a teleport (done in addon
+  3312efe; Outhold dropped its own), and shake() adds trauma where Outhold used the larger
   of the two, so a blast plus its impact now stack to the 1.0 cap.
 - Tried and dropped (2026-11-24): stepping calm far pedestrians at 30 Hz. All 32 at 30 Hz took Come Up's
   crowd from 5.4 to 4.5 ms a frame, so the far ones alone would save about 0.5 ms; reverted. What is left
