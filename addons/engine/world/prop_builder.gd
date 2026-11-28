@@ -18,6 +18,7 @@ const SMALL_PROP_RANGE := 120.0
 const LARGE_PROP_RANGE := 300.0
 const LARGE_PROPS: Array[StringName] = [
 	&"tree", &"kiosk", &"tram_stop", &"bus_stop", &"catenary_pole", &"column", &"stack", &"gantry_crane", &"wagon", &"market_stall",
+	&"shipping_container",
 ]
 ## Length of one fence prop along its local X.
 const FENCE_PANEL := 4.0
@@ -60,6 +61,12 @@ const RAMP_LENGTH := 7.0
 const RAMP_WIDTH := 3.2
 const RAMP_ANGLE := deg_to_rad(15.0)
 const CROWN_CLUSTERS := 12
+## A 40 ft box, length along local X. A prop's optional `tiers` (1..CONTAINER_TIERS, default 1)
+## stacks that many; its seed picks the bottom box's colour, and each box above takes another.
+const CONTAINER_SIZE := Vector3(12.2, 2.6, 2.44)
+const CONTAINER_TIERS := 4
+const CONTAINER_COLOURS: Array[Color] = [Color("a8402c"), Color("2f5a96"), Color("3f7448"), Color("8a8c88"), Color("c8742a")]
+const CONTAINER_RIBS := 24
 
 static var _lamp_glow: StandardMaterial3D
 static var _pool_material: StandardMaterial3D
@@ -150,6 +157,7 @@ static func build(prop: Dictionary) -> StaticBody3D:
 		&"market_stall": _market_stall(body, _look(prop))
 		&"washing_line": _washing_line(body, _look(prop))
 		&"ramp": _ramp(body)
+		&"shipping_container": _shipping_container(body, _look(prop))
 		_:
 			push_error("PropBuilder.build: unknown prop kind '%s' in %s" % [prop.kind, prop])
 	if prop.kind != &"tree":
@@ -176,6 +184,12 @@ static func _look(prop: Dictionary) -> int:
 		&"scrap": return posmod(prop.seed, 3)
 		&"market_stall": return posmod(prop.seed, AWNINGS.size())
 		&"washing_line": return posmod(prop.seed, WASHING_LOOKS)
+		&"shipping_container":
+			var tiers: int = prop.get("tiers", 1)
+			if tiers < 1 or tiers > CONTAINER_TIERS:
+				push_error("PropBuilder: shipping_container at %s has tiers %d, expected 1..%d" % [prop.pos, tiers, CONTAINER_TIERS])
+				tiers = 1
+			return posmod(prop.seed, CONTAINER_COLOURS.size()) + CONTAINER_COLOURS.size() * (tiers - 1)
 	return 0
 
 
@@ -901,3 +915,25 @@ static func _scrap(body: StaticBody3D, look: int) -> void:
 	for i in 3:
 		_cylinder(body, "Drum", 0.9, 0.3, Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-2.5, 2.5)), dark, false)
 	MeshKit.add_box_shape(body, Vector3(6.0, 1.6, 4.5), Vector3.ZERO)
+
+
+## Shipping containers stacked `look / colours + 1` high: corrugated sides, the doors with
+## their locking bars on the +X end, and one collision box for the whole stack.
+static func _shipping_container(body: StaticBody3D, look: int) -> void:
+	var n := CONTAINER_COLOURS.size()
+	var tiers := look / n + 1
+	var size := CONTAINER_SIZE
+	var dark := MeshKit.flat(Color("2a2a28"))
+	for k in tiers:
+		var paint := MeshKit.flat(CONTAINER_COLOURS[(look % n + k * 2) % n])
+		var y := k * size.y
+		MeshKit.add_box(body, "Box", size, Vector3(0, y, 0), paint)
+		var pitch := (size.x - 0.6) / CONTAINER_RIBS
+		for side: float in [-1.0, 1.0]:
+			for r in CONTAINER_RIBS:
+				MeshKit.add_box(body, "Rib", Vector3(pitch * 0.45, size.y - 0.3, 0.06), Vector3(-size.x / 2.0 + 0.3 + (r + 0.5) * pitch, y + 0.15, side * (size.z / 2.0 + 0.03)), paint)
+		for bar in 4:
+			var z := -size.z / 2.0 + (bar + 0.5) * size.z / 4.0
+			MeshKit.add_box(body, "LockBar", Vector3(0.05, size.y - 0.2, 0.05), Vector3(size.x / 2.0 + 0.03, y + 0.1, z), dark)
+		MeshKit.add_box(body, "DoorSeam", Vector3(0.04, size.y - 0.1, 0.03), Vector3(size.x / 2.0 + 0.02, y + 0.05, 0), dark)
+	MeshKit.add_box_shape(body, Vector3(size.x, size.y * tiers, size.z), Vector3.ZERO)

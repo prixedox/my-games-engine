@@ -173,3 +173,22 @@ func test_the_plague_column_stands_on_its_steps() -> void:
 	var box := (column.get_node("Mesh") as MeshInstance3D).get_aabb()
 	assert_almost_eq(box.position.y, 0.0, 0.05, "down to the ground")
 	assert_gt(box.size.x, 6.0, "the stepped base and its balustrade")
+
+
+func test_shipping_containers_stack_and_come_in_colours() -> void:
+	var build := func(seed: int, tiers: int) -> StaticBody3D:
+		var prop := PropBuilder.build({kind = &"shipping_container", pos = Vector2.ZERO, rot = 0.0, seed = seed, tiers = tiers})
+		autofree(prop)
+		return prop
+	var one: StaticBody3D = build.call(0, 1)
+	var three: StaticBody3D = build.call(0, 3)
+	var height := func(body: StaticBody3D) -> float: return (body.get_node("Mesh") as MeshInstance3D).mesh.get_aabb().end.y
+	assert_almost_eq(height.call(one), PropBuilder.CONTAINER_SIZE.y, 0.1, "one box high")
+	assert_almost_eq(height.call(three), PropBuilder.CONTAINER_SIZE.y * 3.0, 0.1, "three boxes high")
+	var shapes := three.get_children().filter(func(c: Node) -> bool: return c is CollisionShape3D)
+	assert_eq(shapes.size(), 1)
+	var shape: BoxShape3D = (shapes[0] as CollisionShape3D).shape
+	assert_almost_eq(shape.size.y, PropBuilder.CONTAINER_SIZE.y * 3.0, 0.01, "the whole stack is solid")
+	var mesh := func(body: StaticBody3D) -> Mesh: return (body.get_node("Mesh") as MeshInstance3D).mesh
+	assert_ne(mesh.call(build.call(0, 1)), mesh.call(build.call(1, 1)), "another seed, another colour")
+	assert_same(mesh.call(build.call(0, 1)), mesh.call(build.call(PropBuilder.CONTAINER_COLOURS.size(), 1)), "same colour and height share a mesh")
