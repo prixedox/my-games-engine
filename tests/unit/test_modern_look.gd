@@ -138,7 +138,7 @@ func test_the_skyline_stands_in_for_modern_buildings() -> void:
 	l.buildings.append(_spec(&"modern_block", Vector2(0, 1)))
 	var sky := Skyline.build(l)
 	autofree(sky)
-	var town: MeshInstance3D = sky.get_node("Town")
+	var town: MeshInstance3D = sky.find_children("Town_*", "MeshInstance3D", false, false)[0]
 	assert_almost_eq(town.get_aabb().end.y, ModernBuilder.height_of(l.buildings[0]), 0.01)
 
 
@@ -157,7 +157,7 @@ func test_the_skyline_stands_in_for_towers() -> void:
 	l.buildings.append(_spec(&"office_tower", Vector2(0, 1)))
 	var sky := Skyline.build(l)
 	autofree(sky)
-	assert_almost_eq((sky.get_node("Town") as MeshInstance3D).get_aabb().end.y, ModernBuilder.height_of(l.buildings[0]), 0.01)
+	assert_almost_eq((sky.find_children("Town_*", "MeshInstance3D", false, false)[0] as MeshInstance3D).get_aabb().end.y, ModernBuilder.height_of(l.buildings[0]), 0.01)
 
 
 func test_a_house_stands_back_behind_its_front_garden_with_a_gate_to_each_door() -> void:
@@ -175,3 +175,28 @@ func test_a_house_stands_back_behind_its_front_garden_with_a_gate_to_each_door()
 			assert_false(_solid_at(b, Vector3(gate_x, 0.5, r.end.y)), "%s: a gate in the front fence" % kind)
 		assert_true(_solid_at(b, Vector3(r.position.x + 0.3, 0.5, r.end.y)), "%s: fence elsewhere along the front" % kind)
 		assert_true(_solid_at(b, Vector3(r.position.x, 0.5, r.get_center().y)), "%s: and down the side" % kind)
+
+
+func test_a_house_stand_in_is_the_house_not_its_plot() -> void:
+	var l := EstateLayout.new()
+	l.size = Vector2(300, 300)
+	var spec := _spec(&"house", Vector2(0, 1))
+	l.buildings.append(spec)
+	var sky := Skyline.build(l)
+	autofree(sky)
+	var box := (sky.find_children("Town_*", "MeshInstance3D", false, false)[0] as MeshInstance3D).get_aabb()
+	var house: Rect2 = ModernBuilder.solid_rects(spec)[0]
+	assert_almost_eq(box.size.y, ModernBuilder.HOUSE_EAVES, 0.01, "to the eaves")
+	assert_true(Rect2(box.position.x, box.position.z, box.size.x, box.size.z).is_equal_approx(house.grow(-Skyline.SINK)), "the house's footprint, garden left open")
+
+
+func test_stand_ins_far_apart_are_separate_meshes() -> void:
+	var l := EstateLayout.new()
+	l.size = Vector2(800, 300)
+	var near := _spec(&"office_tower", Vector2(0, 1))
+	var far := near.duplicate()
+	far.rect = Rect2(Vector2(600, 100), near.rect.size)
+	l.buildings.append_array([near, far])
+	var sky := Skyline.build(l)
+	autofree(sky)
+	assert_eq(sky.find_children("Town_*", "MeshInstance3D", false, false).size(), 2, "each fades by its own distance")
