@@ -16,10 +16,19 @@ const REFILL_CLEAR_OF := 60.0
 ## view, so the streets around the player stay alive without more people in the city.
 const RECYCLE_FAR := 220.0
 const RECYCLE_TO := Vector2(70.0, 150.0)
-const RECYCLE_EVERY_S := 2.0
 ## The same for traffic, which reappears further off since cars are seen from further.
 const TRAFFIC_FAR := 300.0
 const TRAFFIC_TO := Vector2(120.0, 220.0)
+## Recycling runs this often and moves at most this many townspeople and cars a round, so the
+## streets keep up with a player driving fast and no one tick hitches.
+const RECYCLE_EVERY_S := 0.25
+const RECYCLE_WALKERS := 4
+const RECYCLE_CARS := 2
+## At the start and after a teleport the pool is placed this far from the player, on any side.
+const SETTLE_TO := Vector2(CLEAR_OF_SPAWN, 150.0)
+const TRAFFIC_SETTLE_TO := Vector2(60.0, 220.0)
+## Random spots tried against the density before a round gives up on placing someone.
+const SPOT_TRIES := 8
 ## Townspeople in view pose every frame up to FULL_POSE_RANGE from the player, at 30 a second
 ## to HALF_POSE_RANGE, and at 15 beyond; out of view, at 15 (their shadows may still show);
 ## checked every DETAIL_EVERY_S, often enough that someone turned into view is soon smooth.
@@ -35,6 +44,13 @@ var pedestrians: Array[Pedestrian] = []
 var stallholders: Array[Pedestrian] = []
 var traffic: Array[Car] = []
 var junction_locks := JunctionLocks.new()
+## How busy a place is, xz -> 0..1: of the pool, only this share is out on the streets round the
+## player, on spots picked with this weight; the rest are parked (hidden, physics off). Empty: 1.
+var density: Callable
+
+var _lanes: LaneGraph
+var _walk_cells := CellIndex.new()
+var _lane_cells := CellIndex.new()
 
 var _walk: WalkGraph
 var _player: Node3D
@@ -48,20 +64,31 @@ var _detail_s := 0.0
 var wanted: Wanted
 
 
-## `player` keeps stuck traffic from being recycled where it can be seen. `pedestrians` is how many
-## townspeople walk the streets, stallholders apart.
-static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed: int, cars: Node3D, player: Node3D, crime_log: CrimeLog = null, pedestrians := PEDESTRIANS) -> Population:
+## `player` keeps stuck traffic from being recycled where it can be seen. `pedestrians` and
+## `traffic_count` size the pool (stallholders apart); `density` is described at its var.
+## Everyone starts round `layout.spawn`; those the density there does not want start anywhere.
+static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed: int, cars: Node3D, player: Node3D, crime_log: CrimeLog = null, pedestrians := PEDESTRIANS, traffic_count := TRAFFIC, density := Callable()) -> Population:
 	var pop := Population.new()
 	pop.name = "Population"
 	pop._walk = walk
+	pop._lanes = lanes
 	pop._player = player
 	pop._crime_log = crime_log
+	pop.density = density
 	pop._rng.seed = seed
+	for i in walk.points.size():
+		pop._walk_cells.add(walk.points[i], i)
+	for lane in lanes.lanes.size():
+		for p: Vector2 in lanes.lanes[lane].points:
+			pop._lane_cells.add(p, lane)
 	var rng := pop._rng
 	var home := Vector2(layout.spawn.x, layout.spawn.z)
 	var nodes := range(walk.points.size()).filter(func(i: int) -> bool: return walk.points[i].distance_to(home) >= CLEAR_OF_SPAWN)
+	var round_home := pop._walk_spots(home, SETTLE_TO, Vector2.ZERO)
+	var want := pop._wanted_near(home, pedestrians)
 	for k in pedestrians:
-		pop._add_pedestrian(nodes[rng.randi() % nodes.size()])
+		var node := pop._pick_spot(round_home) if k < want else -1
+		pop._add_pedestrian(node if node >= 0 else nodes[rng.randi() % nodes.size()])
 	for prop: Dictionary in layout.props:
 		if prop.kind == &"market_stall":
 			pop._add_stallholder(prop)
@@ -71,9 +98,18 @@ static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed:
 		var t: int = order[i]
 		order[i] = order[j]
 		order[j] = t
-	var placed: Array[Vector2] = []
+	# Lanes round the spawn first, so the traffic starts where the player is.
+	var first: Array[int] = []
+	var later: Array[int] = []
 	for lane: int in order:
-		if pop.traffic.size() == TRAFFIC:
+		var mid: Vector2 = lanes.lanes[lane].points[lanes.lanes[lane].points.size() / 2]
+		if mid.distance_to(home) <= TRAFFIC_TO.y and pop._keeps(mid):
+			first.append(lane)
+		else:
+			later.append(lane)
+	var placed: Array[Vector2] = []
+	for lane: int in first + later:
+		if pop.traffic.size() == traffic_count:
 			break
 		var info: Dictionary = lanes.lanes[lane]
 		var pts: PackedVector2Array = info.points
@@ -103,8 +139,11 @@ func _physics_process(delta: float) -> void:
 	_recycle_s += delta
 	if _recycle_s >= RECYCLE_EVERY_S and (wanted == null or wanted.stars == 0):
 		_recycle_s = 0.0
-		recycle_one()
-		recycle_car()
+		if _player != null:
+			var here := _flat(_player.global_position)
+			var look := _camera_look()
+			recycle_walkers(here, RECYCLE_TO, look, RECYCLE_WALKERS)
+			recycle_cars(here, TRAFFIC_TO, look, RECYCLE_CARS)
 
 
 ## Fewer poses for people far from the player, who cannot see them closely, or out of view.
@@ -126,38 +165,152 @@ func _set_detail() -> void:
 ## Moves one far-off townsperson to a pavement near the player and behind the camera;
 ## false when nobody is that far or no spot fits.
 func recycle_one() -> bool:
-	if _player == null:
-		return false
-	var here := Vector2(_player.global_position.x, _player.global_position.z)
-	for p: Pedestrian in pedestrians:
-		if p.is_dead() or Vector2(p.global_position.x, p.global_position.z).distance_to(here) <= RECYCLE_FAR:
-			continue
-		var node := _node_out_of_view(here)
-		if node < 0:
-			return false
-		var at := _walk.points[node]
-		p.global_position = Vector3(at.x, GroundBuilder.KERB_HEIGHT + 0.05, at.y)
-		p.velocity = Vector3.ZERO
-		p.brain = PedBrain.new(_walk, node, _rng.randi())
-		return true
-	return false
+	return _player != null and recycle_walkers(_flat(_player.global_position), RECYCLE_TO, _camera_look(), 1) > 0
 
 
 ## Moves one far-off traffic car onto a lane nearer the player, behind the camera; false
 ## when none is that far or no lane there is free.
 func recycle_car() -> bool:
-	if _player == null:
-		return false
-	var here := Vector2(_player.global_position.x, _player.global_position.z)
+	return _player != null and recycle_cars(_flat(_player.global_position), TRAFFIC_TO, _camera_look(), 1) > 0
+
+
+## Pulls the whole pool round `xz` at once, on every side: after a teleport, when a few a round
+## would leave the streets there empty for a while.
+func refill_around(xz: Vector2) -> void:
+	recycle_walkers(xz, SETTLE_TO, Vector2.ZERO, pedestrians.size())
+	recycle_cars(xz, TRAFFIC_SETTLE_TO, Vector2.ZERO, traffic.size())
+
+
+## Moves up to `most` townspeople who are far from `here`, or parked, to pavements `ring` metres
+## from it on the far side of `look` (zero: any side), until as many are about as the density at
+## `here` wants. Far ones left over are parked. Returns how many were moved.
+func recycle_walkers(here: Vector2, ring: Vector2, look: Vector2, most: int) -> int:
+	var far: Array[Pedestrian] = []
+	var about := 0
+	for p: Pedestrian in pedestrians:
+		if p.is_dead():
+			continue
+		if is_parked(p) or _flat(p.global_position).distance_to(here) > RECYCLE_FAR:
+			far.append(p)
+		else:
+			about += 1
+	if far.is_empty():
+		return 0
+	var want := _wanted_near(here, pedestrians.size())
+	var spots := _walk_spots(here, ring, look) if about < want else PackedInt32Array()
+	var moved := 0
+	for p in far:
+		var node := _pick_spot(spots) if about < want and moved < most else -1
+		if node < 0:
+			_park(p)
+			continue
+		var at := _walk.points[node]
+		_unpark(p)
+		p.global_position = Vector3(at.x, GroundBuilder.KERB_HEIGHT + 0.05, at.y)
+		p.velocity = Vector3.ZERO
+		p.brain = PedBrain.new(_walk, node, _rng.randi())
+		about += 1
+		moved += 1
+	return moved
+
+
+## The same for traffic: up to `most` far or parked cars onto lanes `ring` metres from `here`.
+## A carjacked car has lost its driver and is no longer the pool's.
+func recycle_cars(here: Vector2, ring: Vector2, look: Vector2, most: int) -> int:
+	var far: Array[Car] = []
+	var about := 0
+	var pool := 0
 	for car: Car in traffic:
-		# Wrecks are freed, and a carjacked car has lost its driver.
-		if not is_instance_valid(car):
+		# Wrecks are freed.
+		if not is_instance_valid(car) or car.get_node_or_null("TrafficDriver") == null:
 			continue
-		var driver := car.get_node_or_null("TrafficDriver") as TrafficDriver
-		if driver == null or Vector2(car.global_position.x, car.global_position.z).distance_to(here) <= TRAFFIC_FAR:
-			continue
-		return driver.respawn_near(here, TRAFFIC_TO, _camera_look())
-	return false
+		pool += 1
+		if car.parked or _flat(car.global_position).distance_to(here) > TRAFFIC_FAR:
+			far.append(car)
+		else:
+			about += 1
+	if far.is_empty():
+		return 0
+	var want := _wanted_near(here, pool)
+	var lanes := _lanes_near(here, ring.y) if about < want else PackedInt32Array()
+	var moved := 0
+	for car in far:
+		var driver: TrafficDriver = car.get_node("TrafficDriver")
+		if about < want and moved < most and driver.respawn_near(here, ring, look, lanes, _keeps):
+			_unpark_car(car)
+			about += 1
+			moved += 1
+		else:
+			_park_car(car, driver)
+	return moved
+
+
+## Whether `n` (a townsperson or traffic car of this pool) is parked out of the world.
+static func is_parked(n: Node3D) -> bool:
+	return n.process_mode == Node.PROCESS_MODE_DISABLED
+
+
+func _park(p: Pedestrian) -> void:
+	p.visible = false
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _unpark(p: Pedestrian) -> void:
+	p.visible = true
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+func _park_car(car: Car, driver: TrafficDriver) -> void:
+	driver.release_junction()
+	car.parked = true
+	car.visible = false
+	car.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _unpark_car(car: Car) -> void:
+	car.parked = false
+	car.visible = true
+	car.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## How many of a pool of `pool` the density at `here` wants about.
+func _wanted_near(here: Vector2, pool: int) -> int:
+	return pool if density.is_null() else roundi(pool * clampf(density.call(here), 0.0, 1.0))
+
+
+## A density roll for the spot `xz`: always true without a density.
+func _keeps(xz: Vector2) -> bool:
+	return density.is_null() or _rng.randf() < density.call(xz)
+
+
+## A random one of `nodes` that passes the density roll, or -1 after SPOT_TRIES misses.
+func _pick_spot(nodes: PackedInt32Array) -> int:
+	if nodes.is_empty():
+		return -1
+	for attempt in SPOT_TRIES:
+		var node := nodes[_rng.randi() % nodes.size()]
+		if _keeps(_walk.points[node]):
+			return node
+	return -1
+
+
+## Walk points `ring` metres from `here`, on the far side of `look` (zero: any side).
+func _walk_spots(here: Vector2, ring: Vector2, look: Vector2) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in _walk_cells.near(here, ring.y):
+		var to := _walk.points[i] - here
+		var d := to.length()
+		if d >= ring.x and d <= ring.y and to.dot(look) <= 0.0:
+			out.append(i)
+	return out
+
+
+## Lanes with a point in a cell within `radius` of `here`, each once.
+func _lanes_near(here: Vector2, radius: float) -> PackedInt32Array:
+	var seen: Dictionary = {}
+	for lane in _lane_cells.near(here, radius):
+		seen[lane] = true
+	return PackedInt32Array(seen.keys())
 
 
 ## Which way the camera looks, flat on the ground; zero without a camera.
@@ -169,21 +322,14 @@ func _camera_look() -> Vector2:
 	return Vector2(f.x, f.z).normalized()
 
 
-func _node_out_of_view(here: Vector2) -> int:
-	var look := _camera_look()
-	var fits: Array[int] = []
-	for i in _walk.points.size():
-		var to := _walk.points[i] - here
-		var d := to.length()
-		if d >= RECYCLE_TO.x and d <= RECYCLE_TO.y and to.dot(look) <= 0.0:
-			fits.append(i)
-	return fits[_rng.randi() % fits.size()] if not fits.is_empty() else -1
+static func _flat(p: Vector3) -> Vector2:
+	return Vector2(p.x, p.z)
 
 
 ## A loud noise at `at`: everyone within `radius` reacts.
 func hear(at: Vector3, radius: float) -> void:
 	for p in pedestrians + stallholders:
-		if is_instance_valid(p) and p.global_position.distance_to(at) <= radius:
+		if is_instance_valid(p) and not is_parked(p) and p.global_position.distance_to(at) <= radius:
 			p.hold = false
 			p.hear_gunshot(at)
 

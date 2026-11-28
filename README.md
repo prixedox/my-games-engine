@@ -107,6 +107,12 @@ sit a quarter of the road's width off its centre; a road's `lane_offset` sets th
 drives past a parked car whose side stays `PARKED_CLEARANCE` clear of its own (a lane about 2.1 m in from
 the middle of kerbside parking, for 1.8 m wide cars), and turns round at a dead end forward and back.
 
+## Townspeople and traffic on a large map
+
+`Population.spawn(..., pedestrians, traffic_count, density)` keeps a fixed pool round the player. It starts round `layout.spawn`. Every `RECYCLE_EVERY_S` (0.25 s) it moves up to `RECYCLE_WALKERS` far walkers and `RECYCLE_CARS` far cars behind the camera. Call `refill_around(xz)` after a teleport to pull the whole pool there at once.
+
+`density` is optional: a `Callable(xz: Vector2) -> float` from 0 to 1. Only that share of the pool is out round the player, and spots are picked with that weight. The rest are parked: hidden, with physics off (`Population.is_parked`, `Car.parked`). Walk points and lanes are filed in 256 m cells (`CellIndex`), so recycling never scans the whole map.
+
 ## Buses and motorbikes
 
 `CarSpecs.BUS` is a built-in city bus and `CarSpecs.BIKE` a motorbike; both stay out of `KINDS`, so neither

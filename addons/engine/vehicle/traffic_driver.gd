@@ -278,23 +278,31 @@ func _out_of_sight(p: Vector3) -> bool:
 
 ## Moves the car to the middle of a random lane that is free and out of sight, upright and still.
 func _respawn() -> void:
-	_move_to_lane(_out_of_sight)
+	_move_to_lane(_out_of_sight, PackedInt32Array(range(brain.graph.lanes.size())))
 
 
-## Moves the car onto a free lane between `range` metres from `here`, on the far side of
-## the direction `look`, out of the player's sight; false when no such lane is free.
-func respawn_near(here: Vector2, range: Vector2, look: Vector2) -> bool:
+## Moves the car onto a free point of one of `lanes` between `range` metres from `here`, on the
+## far side of the direction `look` (zero: any side), out of the player's sight and passing
+## `keep` (spot xz -> bool); false when no such point is free.
+func respawn_near(here: Vector2, range: Vector2, look: Vector2, lanes: PackedInt32Array, keep: Callable) -> bool:
 	return _move_to_lane(func(spot: Vector3) -> bool:
 		var to := Vector2(spot.x, spot.z) - here
-		return to.length() >= range.x and to.length() <= range.y and to.dot(look) <= 0.0 and _out_of_sight(spot))
+		return to.length() >= range.x and to.length() <= range.y and to.dot(look) <= 0.0 and _out_of_sight(spot) and keep.call(Vector2(spot.x, spot.z)), lanes)
 
 
-## Puts the car upright and still on a free lane point that `accept`s, away from the lane
-## ends where junctions are; false when none is free.
-func _move_to_lane(accept: Callable) -> bool:
+## Lets go of the junction this car holds, so a car taken off the road blocks nobody.
+func release_junction() -> void:
+	if holding >= 0:
+		locks.release(holding, self)
+		holding = -1
+
+
+## Puts the car upright and still on a free point of one of `lanes` that `accept`s, away from
+## the lane ends where junctions are; false when none is free.
+func _move_to_lane(accept: Callable, lanes: PackedInt32Array) -> bool:
 	var graph := brain.graph
 	var spots: Array[Vector2i] = []
-	for lane in graph.lanes.size():
+	for lane in lanes:
 		var pts: PackedVector2Array = graph.lanes[lane].points
 		for i in range(2, pts.size() - 2):
 			if accept.call(_on_lane(lane, i)):
@@ -314,9 +322,7 @@ func _move_to_lane(accept: Callable) -> bool:
 		q.transform = Transform3D(Basis.IDENTITY, spot + Vector3.UP * box.size.y / 2.0)
 		if not car.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
 			continue
-		if holding >= 0:
-			locks.release(holding, self)
-			holding = -1
+		release_junction()
 		car.global_transform = Transform3D(Basis(Vector3.UP, atan2(-info.dir.x, -info.dir.y)), spot)
 		car.angular_velocity = Vector3.ZERO
 		car.launch(Vector3.ZERO)
