@@ -49,7 +49,7 @@ const _SPECS := {
 	},
 	# A long city bus: flat front and back, windows the whole length.
 	&"autobus": {
-		name = "Autobus", mass = 2500.0, top_speed = 22.0, engine_force = 9000.0, reverse_speed = 4.0,
+		name = "Autobus", mass = 2500.0, top_speed = 22.0, engine_force = 4500.0, reverse_speed = 4.0,
 		drive = &"rear", body = Vector3(2.5, 1.05, 11.0), cabin = Vector3(2.45, 1.55, 10.4), cabin_offset = 0.0,
 		wheelbase = 6.0, track = 2.05, smoke_tint = Color("5a5a5a"), engine = &"four",
 		shape = {nose_drop = 0.04, nose_len = 0.2, tail_drop = 0.04, tail_len = 0.2, screen = 0.12, rear_screen = 0.05, shoulder = 0.1},
