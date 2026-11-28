@@ -37,6 +37,33 @@ func test_people_far_from_the_player_pose_less_often() -> void:
 	assert_gt(far, 0, "the layout puts someone far off")
 
 
+func test_people_out_of_view_pose_less_often() -> void:
+	var player := Node3D.new()
+	add_child_autofree(player)
+	var pop := _population(12, player)
+	var camera := Camera3D.new()
+	add_child_autofree(camera)
+	camera.current = true
+	# High above, looking straight up: nobody is in view.
+	camera.global_position = Vector3(5, 50, 5)
+	camera.look_at(Vector3(5, 100, 5), Vector3.FORWARD)
+	await wait_seconds(Population.DETAIL_EVERY_S + 0.1)
+	for p: Pedestrian in pop.pedestrians:
+		assert_almost_eq(p._body.pose_every_s, Population.OUT_OF_VIEW_POSE_S, 0.001)
+	# The player beside someone, the camera looking straight down on them.
+	var here := pop.pedestrians[0].global_position
+	player.global_position = here
+	camera.global_position = here + Vector3.UP * 40
+	camera.look_at(here, Vector3.FORWARD)
+	await wait_seconds(Population.DETAIL_EVERY_S + 0.1)
+	var near_seen := 0
+	for p: Pedestrian in pop.pedestrians:
+		if p.global_position.distance_to(player.global_position) <= Population.FULL_POSE_RANGE and camera.is_position_in_frustum(p.global_position + Vector3.UP):
+			assert_eq(p._body.pose_every_s, 0.0, "in view and near: every frame")
+			near_seen += 1
+	assert_gt(near_seen, 0, "someone near is in view")
+
+
 func test_a_body_posed_less_often_holds_its_pose_between_and_catches_up() -> void:
 	var body := BodyMesh.build(1)
 	add_child_autofree(body)

@@ -20,11 +20,13 @@ const RECYCLE_EVERY_S := 2.0
 ## The same for traffic, which reappears further off since cars are seen from further.
 const TRAFFIC_FAR := 300.0
 const TRAFFIC_TO := Vector2(120.0, 220.0)
-## Townspeople pose every frame up to FULL_POSE_RANGE from the player, at 30 a second to
-## HALF_POSE_RANGE, and at 15 beyond; checked every DETAIL_EVERY_S.
+## Townspeople in view pose every frame up to FULL_POSE_RANGE from the player, at 30 a second
+## to HALF_POSE_RANGE, and at 15 beyond; out of view, at 15 (their shadows may still show);
+## checked every DETAIL_EVERY_S, often enough that someone turned into view is soon smooth.
 const FULL_POSE_RANGE := 30.0
 const HALF_POSE_RANGE := 70.0
-const DETAIL_EVERY_S := 0.5
+const OUT_OF_VIEW_POSE_S := 1.0 / 15.0
+const DETAIL_EVERY_S := 0.25
 ## Where a seller stands in a market stall's own frame: behind the counter, beside the crates.
 const STALLHOLDER_SPOT := Vector3(0.8, 0, -0.2)
 
@@ -105,15 +107,20 @@ func _physics_process(delta: float) -> void:
 		recycle_car()
 
 
-## Fewer poses for people far from the player, who cannot see them closely.
+## Fewer poses for people far from the player, who cannot see them closely, or out of view.
 func _set_detail() -> void:
 	if _player == null:
 		return
+	var camera := get_viewport().get_camera_3d()
 	for p: Pedestrian in pedestrians + stallholders:
 		if not is_instance_valid(p):
 			continue
 		var d := p.global_position.distance_to(_player.global_position)
-		p.pose_every(0.0 if d <= FULL_POSE_RANGE else (1.0 / 30.0 if d <= HALF_POSE_RANGE else 1.0 / 15.0))
+		var seen := camera == null or camera.is_position_in_frustum(p.global_position + Vector3.UP)
+		if not seen:
+			p.pose_every(OUT_OF_VIEW_POSE_S)
+		else:
+			p.pose_every(0.0 if d <= FULL_POSE_RANGE else (1.0 / 30.0 if d <= HALF_POSE_RANGE else 1.0 / 15.0))
 
 
 ## Moves one far-off townsperson to a pavement near the player and behind the camera;
