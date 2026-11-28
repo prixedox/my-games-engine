@@ -16,6 +16,7 @@ const ARRIVED_WITHIN := 10.0
 const STALLED_S := 1.0
 const GOOD_ENOUGH := 40.0
 const REROUTE_S := 3.0
+const VIEW_POINT_REACHED := 6.0
 ## Stuck (a car waiting at a junction, a lamp post): back up, then swing through
 ## the other lane for a while.
 const STUCK_AFTER := 1.5
@@ -35,6 +36,9 @@ var _stuck_s := 0.0
 var _back_up_s := 0.0
 var _swing_s := 0.0
 var _last_steer := 0.0
+## The lane point the player can be seen from, refreshed with each reroute; `_no_view` when none can.
+var _seen_from := Vector2.INF
+var _no_view := false
 
 
 static func attach(police_car: Car, graph: LaneGraph, lane: int, player: Player) -> PoliceDriver:
@@ -86,14 +90,17 @@ func _physics_process(delta: float) -> void:
 			if not target.is_driving() and _car_ahead():
 				want = 0.0
 				held_by_car = true
-		elif dist <= GOOD_ENOUGH and not target.is_driving():
-			# Close but out of sight (behind a shop): pull up here, the officers walk.
-			want = 0.0
 		else:
 			_reroute_s -= delta
 			if _reroute_s <= 0.0:
 				_reroute_s = REROUTE_S
-				brain.set_route(LaneRoute.find(brain.graph, brain.lane, _approach(goal)))
+				_seen_from = _approach(goal)
+				_no_view = _seen_from == goal
+				brain.set_route(LaneRoute.find(brain.graph, brain.lane, _seen_from))
+			# Close but out of sight (behind a shop): drive on to the lane point that sees them, or with
+			# none, pull up here; the officers walk.
+			if dist <= GOOD_ENOUGH and not target.is_driving() and (_no_view or pos.distance_to(_seen_from) < VIEW_POINT_REACHED):
+				want = 0.0
 		var speed := absf(car.forward_speed())
 		# A car pulled over for the siren can stand in the way for good: then run too.
 		_stalled_s = _stalled_s + delta if speed < 0.5 and (dist <= GOOD_ENOUGH or held_by_car) else 0.0
