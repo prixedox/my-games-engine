@@ -14,6 +14,9 @@ const WHITE_ROOF := Color("e8e4d8")
 const TUMBLEHOME := 0.86
 const SCREEN_INSET := 0.08
 const PILLAR := 0.07
+## A cabin longer than this (a bus) gets a pillar about every WINDOW_PITCH instead of one in the middle.
+const LONG_CABIN := 4.0
+const WINDOW_PITCH := 1.4
 ## The front door swings this far open (radians) and back while someone gets in or out.
 const DOOR_OPEN := 1.05
 
@@ -180,9 +183,18 @@ static func _cabin_mesh(cabin: Vector3, shape: Dictionary, glass_mat: Material, 
 	var bw := cabin.x / 2.0
 	var tw := bw * TUMBLEHOME
 	var sections: Array = []
+	var pillars: Array = [[-PILLAR, cabin.y, 1.0], [PILLAR, cabin.y, 1.0]]
+	if cabin.z > LONG_CABIN:
+		pillars.clear()
+		var from := -half_l + SCREEN_INSET + PILLAR
+		var to := half_l - SCREEN_INSET - PILLAR * 2.0
+		var n := maxi(roundi((to - from) / WINDOW_PITCH) - 1, 1)
+		for i in range(1, n + 1):
+			var z := lerpf(from, to, float(i) / (n + 1))
+			pillars.append_array([[z - PILLAR, cabin.y, 1.0], [z + PILLAR, cabin.y, 1.0]])
 	for st: Array in [
 		[-half_l - shape.screen, 0.02, 0.98], [-half_l + SCREEN_INSET, cabin.y, 1.0], [-half_l + SCREEN_INSET + PILLAR, cabin.y, 1.0],
-		[-PILLAR, cabin.y, 1.0], [PILLAR, cabin.y, 1.0],
+	] + pillars + [
 		[half_l - SCREEN_INSET - PILLAR * 2.0, cabin.y, 1.0], [half_l - SCREEN_INSET, cabin.y, 1.0], [half_l + shape.rear_screen, 0.02, 0.98],
 	]:
 		var h: float = st[1]
@@ -197,7 +209,8 @@ static func _cabin_mesh(cabin: Vector3, shape: Dictionary, glass_mat: Material, 
 	roof_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	roof_st.set_smooth_group(-1)
 	# Edge 0 runs along the top; edges 1 and 3 are the flanks. Spans 0 and `last` are the
-	# screens, 2 and 4 the side windows; the flanks of every other span are pillars. The
+	# screens, 2 the front side window (on the door), and from there on even spans are side
+	# windows and odd ones pillars. The
 	# screens' flanks are glass too: painted, they read as solid wedges, not quarter-lights.
 	var target := func(span: int, edge: int) -> SurfaceTool:
 		if span == 0 or span == last:
@@ -206,7 +219,7 @@ static func _cabin_mesh(cabin: Vector3, shape: Dictionary, glass_mat: Material, 
 			return roof_st
 		if span == 2:
 			return null
-		return glass_st if span == 4 else roof_st
+		return glass_st if span % 2 == 0 else roof_st
 	_loft(glass_st, sections, cabin, target)
 	glass_st.generate_normals()
 	roof_st.generate_normals()
