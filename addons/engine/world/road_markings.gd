@@ -1,0 +1,142 @@
+class_name RoadMarkings
+extends RefCounted
+## White paint on the asphalt roads: a dashed centre line and solid edge lines along every lane, a stop
+## line where a lane meets a junction, and zebra stripes wherever the walk graph crosses a road.
+
+const DASH := 3.0
+const GAP := 3.0
+const LINE_WIDTH := 0.12
+## The edge line runs this far in from the kerb.
+const EDGE_IN := 0.35
+const STOP_DEPTH := 0.4
+const ZEBRA_STRIPE := 0.5
+const ZEBRA_PITCH := 1.0
+const ZEBRA_LENGTH := 3.0
+## A crossing link this square to its road (|cos| below) is striped; corner-to-corner diagonals are not.
+const SQUARE_ENOUGH := 0.35
+const ZEBRA_MERGE := 5.0
+## Above the road's top: high enough not to flicker into it at a distance.
+const LIFT := 0.012
+## Paint is gathered into one mesh per square this wide, so far squares are culled.
+const CHUNK := 64.0
+
+
+## The markings for `layout`'s asphalt roads, under a node named "RoadMarkings".
+static func build(layout: EstateLayout) -> Node3D:
+	var root := Node3D.new()
+	root.name = "RoadMarkings"
+	var chunks: Dictionary = {}
+	var lanes := LaneGraph.from_layout(layout)
+	for i in lanes.lanes.size():
+		var lane: Dictionary = lanes.lanes[i]
+		if layout.roads[lane.road].get("surface", &"asphalt") != &"asphalt":
+			continue
+		_lane_lines(chunks, lanes, i)
+	_zebras(chunks, layout, WalkGraph.from_layout(layout))
+	var mat := material()
+	for key: Vector2i in chunks:
+		var mesh := ArrayMesh.new()
+		(chunks[key] as MeshParts).commit_to(mesh, mat)
+		var mi := MeshInstance3D.new()
+		mi.name = "Paint_%d_%d" % [key.x, key.y]
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	return root
+
+
+static var _material: StandardMaterial3D
+
+
+## Worn white road paint.
+static func material() -> StandardMaterial3D:
+	if _material == null:
+		_material = TexCache.material(&"road_paint", 0)
+		_material.vertex_color_use_as_albedo = false
+		_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_material.alpha_scissor_threshold = 0.5
+		_material.roughness = 0.7
+	return _material
+
+
+## Lane `i`'s half of the centre line (dashed), its edge line and, at a junction, its stop line.
+static func _lane_lines(chunks: Dictionary, lanes: LaneGraph, i: int) -> void:
+	var lane: Dictionary = lanes.lanes[i]
+	var pts: PackedVector2Array = lane.points
+	var dir: Vector2 = lane.dir
+	var right := LaneGraph.right_of(dir)
+	var a := pts[0]
+	var b := pts[pts.size() - 1]
+	var centre: Vector2 = -right * lane.offset
+	var edge: Vector2 = right * (lane.width / 2.0 - EDGE_IN - lane.offset)
+	# Both lanes of a piece run along the centre line: only one of the pair dashes it.
+	if _first_of_pair(lanes, i):
+		var length := a.distance_to(b)
+		var d := GAP / 2.0
+		while d < length:
+			_strip(chunks, a + centre + dir * d, a + centre + dir * minf(d + DASH, length), LINE_WIDTH)
+			d += DASH + GAP
+	_strip(chunks, a + edge, b + edge, LINE_WIDTH)
+	var to_junction := false
+	for n in lanes.next[i]:
+		to_junction = to_junction or lanes.lanes[n].piece != lane.piece
+	if to_junction:
+		var mid := b - dir * STOP_DEPTH / 2.0
+		_strip(chunks, mid + centre, mid + edge, STOP_DEPTH)
+
+
+static func _first_of_pair(lanes: LaneGraph, i: int) -> bool:
+	for j in lanes.lanes.size():
+		if j != i and lanes.lanes[j].piece == lanes.lanes[i].piece:
+			return i < j
+	return true
+
+
+## Stripes along each walk-graph link that crosses an asphalt road about squarely, its middle on the
+## road: a zebra crossing. Links crossing within ZEBRA_MERGE of one already striped share its stripes.
+static func _zebras(chunks: Dictionary, layout: EstateLayout, walk: WalkGraph) -> void:
+	var roads: Array[Dictionary] = []
+	for road: Dictionary in layout.roads:
+		if road.get("surface", &"asphalt") == &"asphalt":
+			roads.append({rect = EstateLayout.segment_rect(road), dir = (road.to - road.from).normalized()})
+	var done: Array[Vector2] = []
+	for i in walk.points.size():
+		for j in walk.neighbours[i]:
+			if j < i:
+				continue
+			var p := walk.points[i]
+			var q := walk.points[j]
+			var mid := (p + q) / 2.0
+			var dir := (q - p).normalized()
+			var on := roads.filter(func(r: Dictionary) -> bool: return (r.rect as Rect2).has_point(mid) and absf(dir.dot(r.dir)) < SQUARE_ENOUGH)
+			if on.is_empty() or done.any(func(m: Vector2) -> bool: return m.distance_to(mid) < ZEBRA_MERGE):
+				continue
+			done.append(mid)
+			var road: Rect2 = on[0].rect
+			var across := LaneGraph.right_of(dir) * ZEBRA_LENGTH / 2.0
+			var length := p.distance_to(q)
+			var t := ZEBRA_PITCH / 2.0
+			while t < length:
+				var at := p + dir * t
+				if road.grow(-0.3).has_point(at):
+					_strip(chunks, at - across, at + across, ZEBRA_STRIPE)
+				t += ZEBRA_PITCH
+
+
+## A flat strip of paint `width` wide from `a` to `b` on the road.
+static func _strip(chunks: Dictionary, a: Vector2, b: Vector2, width: float) -> void:
+	var along := b - a
+	if along.length() < 0.01:
+		return
+	var side := LaneGraph.right_of(along.normalized()) * width / 2.0
+	var key := Vector2i(floori((a.x + b.x) / 2.0 / CHUNK), floori((a.y + b.y) / 2.0 / CHUNK))
+	if not chunks.has(key):
+		chunks[key] = MeshParts.new()
+	var parts: MeshParts = chunks[key]
+	var y := GroundBuilder.ROAD_TOP + LIFT
+	var c: Array[Vector2] = [a - side, b - side, b + side, a + side]
+	var u := along.length() / 2.0
+	var uv: Array[Vector2] = [Vector2(0, 0), Vector2(u, 0), Vector2(u, width), Vector2(0, width)]
+	# Clockwise seen from above: Godot's front face.
+	for k: int in [0, 1, 2, 0, 2, 3]:
+		parts.add(Vector3(c[k].x, y, c[k].y), Vector3.UP, uv[k], Color.WHITE)
