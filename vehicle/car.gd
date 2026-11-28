@@ -12,11 +12,15 @@ const BURNT := Color("2a2622")
 ## Tipped past ~72 degrees (on its side or roof) for this long, the car is a wreck.
 const TIPPED_UP_Y := 0.3
 const TIPPED_WRECK_S := 3.0
+## Every Car joins this group, so CarSleeper can find the moving ones wherever a game keeps them.
+const GROUP := &"cars"
 
 var kind: StringName
 var spec: Dictionary
 var damage := CarDamage.new()
 var occupied := false
+## Frozen by CarSleeper while it stands empty and still; it unfreezes the car before anything can hit it.
+var resting := false
 var wheels: Array[VehicleWheel3D] = []
 ## Set by CarBuilder: the painted body mesh and the smoke emitter at the engine.
 var body_mesh: MeshInstance3D
@@ -43,6 +47,10 @@ var _door_tweens: Dictionary = {}
 var _seated: Dictionary = {}
 
 
+func _init() -> void:
+	add_to_group(GROUP)
+
+
 func set_controls(throttle: float, brake_input: float, steer_input: float, handbrake: bool) -> void:
 	_throttle = clampf(throttle, 0.0, 1.0)
 	_brake = clampf(brake_input, 0.0, 1.0)
@@ -52,6 +60,9 @@ func set_controls(throttle: float, brake_input: float, steer_input: float, handb
 
 ## Sets the velocity without it counting as a crash (spawning, tests, scripted pushes).
 func launch(velocity: Vector3) -> void:
+	if resting:
+		resting = false
+		freeze = false
 	linear_velocity = velocity
 	_prev_velocity = velocity
 
@@ -158,6 +169,11 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# A parked car standing upright has nothing to steer or track; only a bullet can change it.
+	if sleeping and not occupied and global_basis.y.y >= TIPPED_UP_Y:
+		_prev_velocity = Vector3.ZERO
+		_show_state()
+		return
 	_track_damage(delta)
 	var driving := occupied and not is_wrecked()
 	var cmd := CarDrive.command(

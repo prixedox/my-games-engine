@@ -252,7 +252,13 @@ func _physics_process(delta: float) -> void:
 	# FootMotor's slowest gait is a brisk walk; townspeople stroll.
 	var scale := 1.0 if brain.is_fleeing() else WALK_SPEED / FootMotor.WALK_SPEED
 	velocity = FootMotor.step(velocity, wish * scale, gait, is_on_floor(), false, delta)
-	StepUp.apply(self, delta, Player.RADIUS, Player.STEP_HEIGHT)
+	# Pressing into the floor every tick makes move_and_slide collide and slide on it, about
+	# three times the cost of a level move; floor snap still holds them down kerbs and slopes.
+	if is_on_floor():
+		velocity.y = 0.0
+	# Its probes cost more than the walk itself; a step first shows up as a wall touched.
+	if is_on_wall():
+		StepUp.apply(self, delta, Player.RADIUS, Player.STEP_HEIGHT)
 	move_and_slide()
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	_body.set_speed(flat.length())
