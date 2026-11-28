@@ -14,6 +14,14 @@ const TIPPED_UP_Y := 0.3
 const TIPPED_WRECK_S := 3.0
 ## Every Car joins this group, so CarSleeper can find the moving ones wherever a game keeps them.
 const GROUP := &"cars"
+## A motorbike banks as far as a turn at its speed needs, up to LEAN_MAX, easing at LEAN_RATE.
+const LEAN_MAX := 0.75
+const LEAN_RATE := 6.0
+## A motorbike's physics body is held upright, as its rider balances it, by a spring on its roll (per kg)
+## with damping, until it is past BALANCE_LOST radians over: then it falls.
+const BALANCE_SPRING := 8.0
+const BALANCE_DAMPING := 1.6
+const BALANCE_LOST := 1.0
 
 var kind: StringName
 var spec: Dictionary
@@ -33,6 +41,8 @@ var siren := false
 var doors: Array[MeshInstance3D] = []
 var lamps: MeshInstance3D
 var pool: MeshInstance3D
+## A motorbike's frame, lamps and rider, banked into turns; null on a car.
+var lean: Node3D
 
 var _throttle := 0.0
 var _brake := 0.0
@@ -71,6 +81,11 @@ func launch(velocity: Vector3) -> void:
 const BULLET_SHARE := 0.16
 
 
+## While `crashed` is being emitted: the velocity just before the hit.
+func velocity_before_hit() -> Vector3:
+	return _prev_velocity
+
+
 func take_damage(amount: float, _from: Node3D) -> void:
 	damage.hit(amount * BULLET_SHARE)
 
@@ -91,6 +106,8 @@ func throttle_input() -> float:
 ## Swings the front door on `side` open and shut again, as someone gets in or out, with
 ## the click of the handle and the slam.
 func swing_door(side: int) -> void:
+	if doors.is_empty():
+		return
 	var door := doors[0 if side == LEFT else 1]
 	if _door_tweens.has(side):
 		(_door_tweens[side] as Tween).kill()
@@ -107,10 +124,12 @@ func swing_door(side: int) -> void:
 ## on the wheel, a passenger's in their lap. Its walk cycle stops; the pose is fixed.
 func seat(body: BodyMesh, side: int) -> void:
 	unseat(side)
-	add_child(body)
+	(lean if lean else self).add_child(body)
 	# After add_child: entering the tree switches _process back on.
 	body.set_process(false)
-	if side == LEFT:
+	if lean:
+		CarPose.ride(body)
+	elif side == LEFT:
 		CarPose.sit_driver(body)
 	else:
 		CarPose.sit_passenger(body)
@@ -160,12 +179,37 @@ var _siren_s := 0.0
 
 
 func _process(delta: float) -> void:
+	if lean:
+		_bank(delta)
 	if lights.is_empty():
 		return
 	_siren_s = fmod(_siren_s + delta, SIREN_HALF_PERIOD * 2.0) if siren else 0.0
 	var first := _siren_s < SIREN_HALF_PERIOD
 	lights[0].visible = siren and first
 	lights[1].visible = siren and not first
+
+
+## Leans a motorbike's frame and wheels into the turn its steering and speed make, as a rider
+## would to balance it (tan lean = v^2 / (g r), with r from the wheelbase and the steer angle).
+func _bank(delta: float) -> void:
+	var v := forward_speed()
+	var goal := clampf(atan(v * v * tan(steering) / (spec.wheelbase * 9.8)), -LEAN_MAX, LEAN_MAX)
+	var angle := lerpf(lean.rotation.z, goal, 1.0 - exp(-LEAN_RATE * delta))
+	lean.rotation.z = angle
+	for w in wheels:
+		var mesh := w.get_node_or_null("Wheel") as Node3D
+		if mesh:
+			mesh.rotation.z = angle
+			# Turned round its hub, the tyre would lift off the road: keep its foot where it was.
+			mesh.position.x = spec.track / 2.0 - CarParts.TYRE_RADIUS * sin(angle)
+
+
+func _balance() -> void:
+	var fwd := -global_basis.z
+	var roll := global_basis.y.signed_angle_to(Vector3.UP, fwd)
+	if absf(roll) > BALANCE_LOST:
+		return
+	apply_torque(fwd * mass * (roll * BALANCE_SPRING - angular_velocity.dot(fwd) * BALANCE_DAMPING))
 
 
 func _physics_process(delta: float) -> void:
@@ -175,6 +219,8 @@ func _physics_process(delta: float) -> void:
 		_show_state()
 		return
 	_track_damage(delta)
+	if lean:
+		_balance()
 	var driving := occupied and not is_wrecked()
 	var cmd := CarDrive.command(
 		spec,

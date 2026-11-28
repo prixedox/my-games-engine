@@ -19,6 +19,8 @@ const LONG_CABIN := 4.0
 const WINDOW_PITCH := 1.4
 ## The front door swings this far open (radians) and back while someone gets in or out.
 const DOOR_OPEN := 1.05
+## A motorbike's tyre is this much of a car tyre's width.
+const BIKE_TYRE_SCALE := 0.5
 
 
 ## The car for `kind` with paint chosen by `seed`, or null after a CarSpecs error.
@@ -39,12 +41,14 @@ static func build(kind: StringName, seed: int) -> Car:
 	car.collision_mask = Layers.WORLD | Layers.BODIES | Layers.VEHICLES
 	car.continuous_cd = true
 	car.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	var body: Vector3 = spec.body
 	# Below the wheel mounts so hard cornering slides the car instead of rolling it.
 	car.center_of_mass = Vector3(0, COM_HEIGHT, 0)
-	_add_body(car, spec)
-	_add_doors(car)
-	_add_trim(car, seed)
+	if CarSpecs.is_bike(spec):
+		_add_bike(car, spec)
+	else:
+		_add_body(car, spec)
+		_add_doors(car)
+		_add_trim(car, seed)
 	_add_wheels(car, spec)
 	_add_smoke(car, spec)
 	CarAudio.attach(car, CarFx.attach(car))
@@ -71,6 +75,8 @@ static func build_police(seed: int) -> Car:
 ## Puts `mat` on every painted part of `car`: body, doors and (bar a white roof) the roof.
 static func apply_paint(car: Car, mat: Material) -> void:
 	car.body_mesh.set_surface_override_material(0, mat)
+	if CarSpecs.is_bike(car.spec):
+		return
 	if car.has_node("Bumpers"):
 		(car.get_node("Bumpers") as MeshInstance3D).material_override = mat
 	for door in car.doors:
@@ -108,6 +114,25 @@ static func _add_body(car: Car, spec: Dictionary) -> void:
 	# Collision rides higher than the paint so kerbs and the tram bed pass under it.
 	MeshKit.add_box_shape(car, Vector3(body.x, body.y - 0.05, body.z), Vector3(0, CLEARANCE + 0.05, 0))
 	MeshKit.add_box_shape(car, cabin, cabin_pos)
+
+
+## A motorbike rides on four physics wheels a narrow `track` apart (two wheels alone fall over);
+## its frame, lamps and rider sit on `car.lean`, which banks into turns.
+static func _add_bike(car: Car, spec: Dictionary) -> void:
+	car.lean = Node3D.new()
+	car.lean.name = "Lean"
+	car.add_child(car.lean)
+	car.body_mesh = MeshKit.add_mesh(car.lean, "Body", CarParts.bike_frame(car.kind), Vector3.ZERO)
+	CarParts.register_lamps()
+	car.lamps = MeshKit.add_mesh(car.lean, "Lamps", CarParts.lamps(car.kind), Vector3.ZERO)
+	car.lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	car.pool = MeshKit.add_mesh(car, "HeadlightPool", CarParts.pool_mesh(), Vector3(0, 0.09, -spec.body.z / 2.0 - CarParts.POOL_AHEAD))
+	car.pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	car.pool.visible = false
+	var body: Vector3 = spec.body
+	# From above the wheels' tops up to the bars, so kerbs pass under it.
+	var bottom := CLEARANCE + 0.05
+	MeshKit.add_box_shape(car, Vector3(0.5, spec.seat.y - bottom, body.z * 0.9), Vector3(0, (bottom + spec.seat.y) / 2.0, 0))
 
 
 ## Both front doors, hinged at their front edges so Car.swing_door can open them.
@@ -271,7 +296,8 @@ static func _loft(caps: SurfaceTool, sections: Array, size: Vector3, target_for:
 
 
 static func _add_wheels(car: Car, spec: Dictionary) -> void:
-	var rear_drive: bool = spec.drive == &"rear"
+	var rear_drive: bool = spec.get("drive", &"rear") == &"rear"
+	var bike := CarSpecs.is_bike(spec)
 	var mesh := CarParts.wheel(car.kind)
 	# Pushes the tyre's outer wall just proud of the flank; physics keeps the spec's track.
 	var proud: float = spec.body.x / 2.0 + CarParts.WHEEL_PROUD - (spec.track / 2.0 + CarParts.TYRE_WIDTH / 2.0)
@@ -291,13 +317,22 @@ static func _add_wheels(car: Car, spec: Dictionary) -> void:
 			w.damping_compression = 1.5
 			w.damping_relaxation = 2.5
 			w.wheel_friction_slip = FRICTION_SLIP
-			w.wheel_roll_influence = ROLL_INFLUENCE
+			# A bike's footprint is too narrow to take any roll from cornering; its lean is drawn instead.
+			w.wheel_roll_influence = 0.0 if bike else ROLL_INFLUENCE
+			if bike and x_sign > 0.0:
+				car.add_child(w)
+				car.wheels.append(w)
+				continue
 			var mi := MeshInstance3D.new()
 			mi.name = "Wheel"
 			mi.mesh = mesh
 			mi.position.x = x_sign * proud
 			# The mesh's outer face is +X; turn it round on the left.
 			mi.rotation.y = PI if x_sign < 0.0 else 0.0
+			if bike:
+				# One thin wheel on the centre line for each pair.
+				mi.position.x = spec.track / 2.0
+				mi.scale.x = BIKE_TYRE_SCALE
 			w.add_child(mi)
 			car.add_child(w)
 			car.wheels.append(w)
@@ -351,7 +386,7 @@ static func _add_smoke(car: Car, spec: Dictionary) -> void:
 	fade.set_color(1, Color(1, 1, 1, 0.0))
 	smoke.color_ramp = fade
 	smoke.mesh = puff_mesh()
-	var engine_z: float = body.z / 2.0 - 0.6 if spec.drive == &"rear" else -body.z / 2.0 + 0.6
+	var engine_z: float = body.z / 2.0 - 0.6 if spec.get("drive", &"rear") == &"rear" else -body.z / 2.0 + 0.6
 	smoke.position = Vector3(0, CLEARANCE + body.y + 0.1, engine_z)
 	car.add_child(smoke)
 	car.smoke = smoke

@@ -107,6 +107,16 @@ sit a quarter of the road's width off its centre; a road's `lane_offset` sets th
 drives past a parked car whose side stays `PARKED_CLEARANCE` clear of its own (a lane about 2.1 m in from
 the middle of kerbside parking, for 1.8 m wide cars), and turns round at a dead end forward and back.
 
+## Buses and motorbikes
+
+`CarSpecs.BUS` is a built-in city bus and `CarSpecs.BIKE` a motorbike; both stay out of `KINDS`, so neither
+parks or joins random traffic unless a game puts them there. `TrafficDriver.attach_bus(car, graph, waypoints,
+stops, ...)` drives a round of lanes through the waypoints (`LaneRoute.loop`) for ever, halting for 8 s with
+the front door by each stop on its right. A spec with `wheels = 2` is a motorbike (see `CarSpecs.BIKE_KEYS`):
+it runs on four physics wheels a narrow track apart, held upright by a roll spring, while its frame, lamps and
+rider sit on `Car.lean`, which banks into turns. `CarSeat` rides it like a car; a crash sharper than
+`CarSeat.THROW_OFF_DV` throws the rider over the bars.
+
 ## Ready-made people
 
 A game can swap the built-in low-poly bodies for realistic people made with MakeHuman: call

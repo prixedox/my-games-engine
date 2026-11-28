@@ -20,6 +20,16 @@ const PASSENGER_ARMS := {
 }
 
 
+## Astride a motorbike: knees out round the tank, leaning forward to the bars.
+const RIDER := {
+	"Spine": Vector3(-0.25, 0, 0), "Chest": Vector3(-0.1, 0, 0), "Neck": Vector3(0.2, 0, 0), "Head": Vector3(0.1, 0, 0),
+	"L_Thigh": Vector3(1.15, 0, 0.3), "R_Thigh": Vector3(1.15, 0, -0.3),
+	"L_Shin": Vector3(-1.45, 0, 0), "R_Shin": Vector3(-1.45, 0, 0),
+	"L_UpperArm": Vector3(1.05, 0, 0.32), "R_UpperArm": Vector3(1.05, 0, -0.32),
+	"L_Forearm": Vector3(0.35, 0, 0), "R_Forearm": Vector3(0.35, 0, 0),
+}
+
+
 static func sit_driver(body: BodyMesh) -> void:
 	_pose(body, LEGS)
 	_pose(body, DRIVER_ARMS)
@@ -28,6 +38,10 @@ static func sit_driver(body: BodyMesh) -> void:
 static func sit_passenger(body: BodyMesh) -> void:
 	_pose(body, LEGS)
 	_pose(body, PASSENGER_ARMS)
+
+
+static func ride(body: BodyMesh) -> void:
+	_pose(body, RIDER)
 
 
 static func _pose(body: BodyMesh, rotations: Dictionary) -> void:

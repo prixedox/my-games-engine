@@ -32,6 +32,7 @@ const POOL_ENERGY := 0.45
 const PLATE_VARIANTS := 16
 
 const DARK := Color("141414")
+const CHROME_GREY := Color("9a9c9e")
 const RUBBER := Color("1c1c1c")
 const PLASTIC := Color("2a2a2a")
 const INTERIOR := Color("3a3632")
@@ -62,7 +63,7 @@ static func trim(kind: StringName) -> ArrayMesh:
 static func lamps(kind: StringName) -> ArrayMesh:
 	var key := "lamps:%s" % kind
 	if not _meshes.has(key):
-		_meshes[key] = _build_lamps(kind)
+		_meshes[key] = _build_bike_lamps(kind) if CarSpecs.is_bike(CarSpecs.get_spec(kind)) else _build_lamps(kind)
 	return _meshes[key]
 
 
@@ -465,6 +466,9 @@ static func exhaust_tip(d: Dictionary) -> Vector3:
 
 ## Where `kind`'s exhaust leaves the tailpipe, in car space.
 static func exhaust_point(kind: StringName) -> Vector3:
+	if CarSpecs.is_bike(CarSpecs.get_spec(kind)):
+		# The end of the pipe bike_frame runs along the right side.
+		return Vector3(0.17, 0.36, 0.72)
 	return exhaust_tip(_dims(kind))
 
 
@@ -526,6 +530,10 @@ static func hip_point(d: Dictionary, side: int) -> Vector3:
 
 ## Where a seated driver's (or passenger's) hips go in `kind` on `side`, in car space.
 static func seat_point(kind: StringName, side: int) -> Vector3:
+	var spec := CarSpecs.get_spec(kind)
+	if CarSpecs.is_bike(spec):
+		# The pillion sits behind the rider, a little higher.
+		return spec.seat + (Vector3.ZERO if side == Car.LEFT else Vector3(0, 0.05, 0.42))
 	return hip_point(_dims(kind), side)
 
 
@@ -700,3 +708,42 @@ static func _lathe(st: SurfaceTool, xf: Transform3D, profile: Array, segments: i
 			var face: Vector3 = ns[0] + ns[1] + ns[2] + ns[3]
 			_tri(st, [pts[0], pts[1], pts[2]], [ns[0], ns[1], ns[2]], colour, zero, face)
 			_tri(st, [pts[0], pts[2], pts[3]], [ns[0], ns[2], ns[3]], colour, zero, face)
+
+
+## A motorbike's frame, feet at the origin, facing -Z: surface 0 painted per bike (tank, side panels,
+## mudguards), surface 1 vertex-coloured (engine, forks, bars, seat, exhaust).
+static func bike_frame(kind: StringName) -> ArrayMesh:
+	var key := "bike:%s" % kind
+	if _meshes.has(key):
+		return _meshes[key]
+	var spec := CarSpecs.get_spec(kind)
+	var half_wb: float = spec.wheelbase / 2.0
+	var hip: Vector3 = spec.seat
+	var bars: float = spec.body.x
+	var sts := _surfaces(2)
+	var paint := sts[0]
+	var parts := sts[1]
+	_box(paint, _at(Vector3(0, hip.y + 0.02, hip.z - 0.45)), Vector3(0.3, 0.2, 0.46), Color.WHITE)
+	_box(paint, _at(Vector3(0, hip.y - 0.16, hip.z + 0.05)), Vector3(0.3, 0.18, 0.36), Color.WHITE)
+	_box(paint, _at(Vector3(0, TYRE_RADIUS * 2.0 + 0.08, -half_wb)), Vector3(0.14, 0.04, 0.5), Color.WHITE)
+	_box(paint, _at(Vector3(0, TYRE_RADIUS * 2.0 + 0.1, half_wb + 0.05)), Vector3(0.14, 0.04, 0.55), Color.WHITE)
+	_box(parts, _at(Vector3(0, 0.48, 0.0)), Vector3(0.3, 0.32, 0.42), PLASTIC)
+	_box(parts, _at(Vector3(0, hip.y - 0.03, hip.z + 0.05)), Vector3(0.28, 0.08, 0.62), DARK)
+	for x: float in [-0.08, 0.08]:
+		var fork := Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(x, 0.72, -half_wb + 0.12))
+		_box(parts, fork, Vector3(0.04, 0.75, 0.04), CHROME_GREY)
+	_box(parts, _at(Vector3(0, hip.y + 0.2, -half_wb + 0.28)), Vector3(bars, 0.035, 0.035), DARK)
+	_box(parts, _at(Vector3(0.17, 0.36, 0.35)), Vector3(0.08, 0.08, 0.75), CHROME_GREY)
+	_meshes[key] = _commit(sts, [null, matte()])
+	return _meshes[key]
+
+
+static func _build_bike_lamps(kind: StringName) -> ArrayMesh:
+	var spec := CarSpecs.get_spec(kind)
+	var half_wb: float = spec.wheelbase / 2.0
+	var hip: Vector3 = spec.seat
+	var sts := _surfaces(3)
+	_box(sts[Lamp.HEAD], _at(Vector3(0, hip.y + 0.06, -half_wb + 0.2)), Vector3(0.16, 0.16, 0.06), Color.WHITE)
+	_box(sts[Lamp.TAIL], _at(Vector3(0, hip.y - 0.06, half_wb + 0.32)), Vector3(0.12, 0.06, 0.04), Color.WHITE)
+	_box(sts[Lamp.REVERSE], _at(Vector3(0, hip.y - 0.12, half_wb + 0.3)), Vector3(0.04, 0.03, 0.03), Color.WHITE)
+	return _commit(sts, [lens(Lamp.HEAD, Look.DARK), lens(Lamp.TAIL, Look.DARK), lens(Lamp.REVERSE, Look.DARK)])
