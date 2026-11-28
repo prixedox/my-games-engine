@@ -36,6 +36,8 @@ const PAINTS: Array[Color] = [
 const AWNINGS: Array[Color] = [Color("2f4a5c"), Color("6a2a2a"), Color("3d5a3d"), Color("4a4a50"), Color("8a6a3a")]
 const FRAME := Color("34373b")
 const GLASS := Color("1e2830")
+## The warm light of a lit shop seen through its glass at night.
+const SHOP_LIGHT := Color("ffd9a0")
 const CLEAR_GLASS := Color(0.55, 0.68, 0.72, 0.35)
 const ROOF := Color("8a8c8c")
 ## The workshop's roller door: the opening a car drives through.
@@ -147,12 +149,34 @@ static func build(spec: Dictionary) -> StaticBody3D:
 	var size := TownBuilder.row_size(spec)
 	for box: AABB in _colliders(spec, size):
 		MeshKit.add_box_shape(body, box.size, Vector3(box.get_center().x, box.position.y, box.get_center().z))
+	if spec.kind in [&"workshop", &"car_wash"]:
+		BuildingBuilder.add_graffiti(body, yard_graffiti(spec, size))
 	if spec.kind == &"workshop":
 		body.add_child(_roller_door(size))
 	if spec.kind == &"motel":
 		body.add_child(_stair_ramp(size))
 	MeshKit.show_within(body, BuildingBuilder.DETAIL_RANGE)
 	return body
+
+
+## One or two tags sprayed low on a workshop's or car wash's side and back walls (BuildingBuilder.add_graffiti's
+## spots), never on the street front.
+static func yard_graffiti(spec: Dictionary, size: Vector2) -> Array[Dictionary]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([spec.seed, &"yard_graffiti"])
+	var hx := size.x / 2.0
+	var hz := size.y / 2.0
+	# The walls as [outward normal, the length along it, the centre of its outer face].
+	var walls := [[Vector3.LEFT, size.y, Vector3(-hx, 0, 0)], [Vector3.RIGHT, size.y, Vector3(hx, 0, 0)], [Vector3.FORWARD, size.x, Vector3(0, 0, -hz)]]
+	var out: Array[Dictionary] = []
+	for k in rng.randi_range(1, 2):
+		var wall: Array = walls[rng.randi() % walls.size()]
+		var width := minf(rng.randf_range(1.8, 3.0), wall[1] - 1.0)
+		var along := rng.randf_range(-(wall[1] - width) / 2.0, (wall[1] - width) / 2.0)
+		var normal: Vector3 = wall[0]
+		var centre: Vector3 = wall[2] + normal * 0.03 + Vector3.UP.cross(normal) * along + Vector3.UP * (0.5 + width / 4.0)
+		out.append({centre = centre, normal = normal, width = width, tag = rng.randi() % (TexGen.GRAFFITI_COLUMNS * TexGen.GRAFFITI_ROWS)})
+	return out
 
 
 ## Opens (rolls up) or shuts a workshop's roller door; a car fits through when open.
@@ -325,14 +349,15 @@ static func _shop(tools: Dictionary, spec: Dictionary, p0: Vector3, right: Vecto
 	var frame := tool_for(tools, &"trim")
 	var flat := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 	_face_quad(frame, p0, right, normal, a0, a1, 0.0, GROUND_FLOOR - 0.35, 0.0, flat, FRAME)
-	_face_box(tool_for(tools, &"glass"), p0, right, normal, a0 + 0.35, a1 - a0 - 0.7, 0.35, 2.85, 0.0, 0.06, GLASS)
+	_face_box(tool_for(tools, &"shop_window"), p0, right, normal, a0 + 0.35, a1 - a0 - 0.7, 0.35, 2.85, 0.0, 0.06, GLASS)
 	# Mullions, and the door in the right-hand pane.
 	for m in 3:
 		_face_box(frame, p0, right, normal, a0 + 0.35 + (a1 - a0 - 0.7) * m / 2.0 - 0.04, 0.08, 0.35, 2.85, 0.0, 0.09, FRAME)
 	_face_box(frame, p0, right, normal, a1 - 1.75, 1.1, 0.0, 2.4, 0.0, 0.1, Color("2a2c2e"))
 	var row := posmod(seed, TexGen.MODERN_SHOP_SIGNS)
 	var width := minf(a1 - a0 - 1.0, 4.4)
-	_sign(tools, p0, right, normal, (a0 + a1) / 2.0, GROUND_FLOOR - 0.35 - width / 8.0 - 0.1, width, 0.08, row)
+	# Lit after dark, like the windows under it.
+	_sign(tools, p0, right, normal, (a0 + a1) / 2.0, GROUND_FLOOR - 0.35 - width / 8.0 - 0.1, width, 0.08, row, true)
 	if posmod(seed / 3, 3) != 0:
 		_awning(tools, p0, right, normal, a0 + 0.3, a1 - 0.3, AWNINGS[posmod(seed / 9, AWNINGS.size())])
 
@@ -768,7 +793,7 @@ static func tool_for(tools: Dictionary, kind: StringName) -> MeshParts:
 	return TownBuilder.tool_for(tools, material(kind))
 
 
-## A shared material: facade, roof, render, block, metal, signs, neon, numbers, clear_glass, chain, sheet, the floors,
+## A shared material: facade, roof, render, block, metal, shop_window, signs, neon, numbers, clear_glass, chain, sheet, the floors,
 ## or one of TownBuilder's plain vertex-coloured ones (trim, glass).
 static func material(kind: StringName) -> StandardMaterial3D:
 	if kind in [&"trim", &"glass"]:
@@ -802,6 +827,13 @@ static func material(kind: StringName) -> StandardMaterial3D:
 					mat.emission_texture = mat.albedo_texture
 					mat.emission = Color.WHITE
 					mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			# A shop's glass, dark by day and glowing warm from the lit shop at night.
+			&"shop_window":
+				mat = StandardMaterial3D.new()
+				mat.vertex_color_use_as_albedo = true
+				mat.roughness = 0.1
+				mat.metallic = 0.4
+				mat.emission = SHOP_LIGHT
 			&"clear_glass":
 				mat = StandardMaterial3D.new()
 				mat.vertex_color_use_as_albedo = true
@@ -825,4 +857,6 @@ static func material(kind: StringName) -> StandardMaterial3D:
 		NightLights.register(_materials[kind], 1.0)
 	elif kind == &"neon":
 		NightLights.register(_materials[kind], 2.5)
+	elif kind == &"shop_window":
+		NightLights.register(_materials[kind], 0.45)
 	return _materials[kind]

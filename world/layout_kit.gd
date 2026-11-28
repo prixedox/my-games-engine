@@ -74,3 +74,27 @@ static func name_place(l: EstateLayout, name: StringName, pos: Vector3, facing: 
 ## The yaw that looks along `dir` (XZ): yaw 0 looks towards -Z.
 static func yaw_towards(dir: Vector2) -> float:
 	return atan2(-dir.x, -dir.y)
+
+
+## Wear on the asphalt roads for GroundDetail to draw: oil dripped along the lanes, cracks and patched
+## potholes, about `per_100m` decals for each 100 m of road, the same for the same `seed`.
+static func scatter_road_wear(l: EstateLayout, seed: int, per_100m := 6.0) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	for road: Dictionary in l.roads:
+		if road.get("surface", &"asphalt") != &"asphalt":
+			continue
+		var dir: Vector2 = (road.to - road.from).normalized()
+		var right := LaneGraph.right_of(dir)
+		var length: float = road.from.distance_to(road.to)
+		var half: float = road.width / 2.0
+		for k in roundi(length / 100.0 * per_100m):
+			var roll := rng.randf()
+			var kind: StringName = &"oil" if roll < 0.5 else (&"crack" if roll < 0.8 else &"patch")
+			# Oil drips where engines idle, in the middle of a lane; cracks and patches anywhere.
+			var side := rng.randf_range(-1.0, 1.0)
+			var across: float = signf(side) * half / 2.0 + rng.randf_range(-0.4, 0.4) if kind == &"oil" else side * (half - 1.0)
+			var size: Vector2 = {&"oil": Vector2(rng.randf_range(0.7, 1.4), rng.randf_range(1.0, 2.2)), &"crack": Vector2(rng.randf_range(0.6, 1.2), rng.randf_range(1.5, 3.0)),
+				&"patch": Vector2(rng.randf_range(1.2, 2.4), rng.randf_range(1.2, 3.0))}[kind]
+			var at: Vector2 = road.from + dir * rng.randf_range(0.0, length) + right * across
+			l.decals.append({kind = kind, pos = at, rot = atan2(-dir.x, -dir.y) + rng.randf_range(-0.3, 0.3), size = size, seed = rng.randi()})
