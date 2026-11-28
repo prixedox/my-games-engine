@@ -10,18 +10,32 @@ extends Node
 const WAKE_RADIUS := 12.0
 
 var _cars: Node3D
-var _target: Node3D
+## Cars near any of these stay awake (co-op: each player).
+var _targets: Array[Node3D] = []
 
 
 func setup(cars: Node3D, target: Node3D) -> void:
 	_cars = cars
-	_target = target
+	_targets = [target]
+
+
+## Also keeps the cars round `target` awake: a second player in co-op.
+func add_target(target: Node3D) -> void:
+	if not target in _targets:
+		_targets.append(target)
+
+
+func remove_target(target: Node3D) -> void:
+	_targets.erase(target)
 
 
 func _physics_process(_delta: float) -> void:
-	if _target == null:
+	var spots: Array[Vector2] = []
+	for t in _targets:
+		if is_instance_valid(t):
+			spots.append(_flat(t.global_position))
+	if spots.is_empty():
 		return
-	var xz := _flat(_target.global_position)
 	var moving: Array[Vector2] = []
 	for car: Car in get_tree().get_nodes_in_group(Car.GROUP):
 		if not car.freeze and not car.sleeping and car.can_process():
@@ -29,7 +43,10 @@ func _physics_process(_delta: float) -> void:
 	for car: Car in _cars.get_children():
 		if car.parked:
 			continue
-		var d := xz.distance_to(_flat(car.global_position))
+		var at := _flat(car.global_position)
+		var d := INF
+		for xz in spots:
+			d = minf(d, xz.distance_to(at))
 		# The streamer's radii, so a car sleeps and wakes with the cells around it.
 		if d > WorldStreamer.UNLOAD_RADIUS and not car.occupied:
 			car.process_mode = Node.PROCESS_MODE_DISABLED
