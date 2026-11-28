@@ -77,4 +77,6 @@ func _advance(pos: Vector2) -> void:
 			_route = PackedInt32Array()
 		lane = chosen
 		_next = -1
-		_index = 1
+		# Aim at the new lane's first point too: skipping it cuts the corner of a turn into the
+		# oncoming lane, which on a narrow street meets the car waiting at its stop line.
+		_index = 0
