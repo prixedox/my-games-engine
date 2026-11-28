@@ -22,6 +22,8 @@ const SHOT_EVERY := 1.1
 const BOARD_REACH := 2.5
 const CORPSE_TIME := 30.0
 const REPATH_S := 2.0
+## Walk points tried, nearest the player first, for one that sees them.
+const SIGHT_TRIES := 24
 
 var state := State.IN_CAR
 var health := Health.new()
@@ -212,12 +214,29 @@ func _follow_path(delta: float) -> void:
 	var here := Vector2(global_position.x, global_position.z)
 	if _repath_s <= 0.0 or _path.is_empty():
 		_repath_s = REPATH_S
-		_path = walk.path(here, Vector2(_player.global_position.x, _player.global_position.z))
+		_path = walk.path(here, _sight_point())
 	while _path.size() > 1 and here.distance_to(_path[0]) < 1.0:
 		_path.remove_at(0)
 	var next := Vector3(_path[0].x, global_position.y, _path[0].y)
 	face(next)
 	_move((next - global_position).normalized() * Vector3(1, 0, 1), delta)
+
+
+## The walk point nearest the player from which they can be seen, so an officer goes round to the
+## way in rather than to the nearest point behind a wall; the player's own spot when none in
+## SIGHT_RANGE sees them.
+## shortcut: scans every walk point (every REPATH_S); file them by cell if walk graphs grow large.
+func _sight_point() -> Vector2:
+	var goal := Vector2(_player.global_position.x, _player.global_position.z)
+	var near: Array[Vector2] = []
+	for p: Vector2 in walk.points:
+		if p.distance_to(goal) <= SIGHT_RANGE:
+			near.append(p)
+	near.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(goal) < b.distance_squared_to(goal))
+	for p in near.slice(0, SIGHT_TRIES):
+		if clear_line(get_world_3d(), Vector3(p.x, global_position.y, p.y) + EYE, _player.chest()):
+			return p
+	return goal
 
 
 ## Gun out and aimed at the player's chest, or put away.
