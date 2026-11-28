@@ -12,6 +12,7 @@ const KINDS: Array[StringName] = [
 	&"town_facade", &"town_facade_lit", &"town_plinth", &"roof_tiles", &"town_signs",
 	&"corrugated", &"chain_link",
 	&"modern_facade", &"modern_signs", &"door_numbers",
+	&"corrugated_wall", &"render_grime", &"block_wall",
 ]
 ## Old-town facade tile: 2 bays x 2 floors of TOWN_CELL px, one tall window per cell.
 ## Seeds pick the style: 0 baroque, 1 Art Nouveau, 2 plain classicist.
@@ -116,7 +117,10 @@ static func make(kind: StringName, seed: int) -> Image:
 		&"town_plinth": img = _town_plinth(rng)
 		&"roof_tiles": img = _roof_tiles(rng)
 		&"town_signs": img = _town_signs()
-		&"corrugated": img = _corrugated(rng)
+		&"corrugated": img = _corrugated(rng, 128)
+		&"corrugated_wall": img = _corrugated(rng, WALL_TEX_HEIGHT)
+		&"render_grime": img = _render_grime(rng)
+		&"block_wall": img = _block_wall(rng)
 		&"chain_link": img = _chain_link()
 		&"modern_facade": img = _modern_facade(rng)
 		&"modern_signs": img = _modern_signs()
@@ -811,28 +815,88 @@ static func _town_signs() -> Image:
 
 ## Corrugated sheet steel with ribs along V, pale so buildings tint it, streaked with
 ## rust running down from the fixings and dirt splashed up from the ground.
-static func _corrugated(rng: RandomNumberGenerator) -> Image:
+static func _corrugated(rng: RandomNumberGenerator, height: int) -> Image:
 	var size := 128
-	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var img := Image.create(size, height, false, Image.FORMAT_RGB8)
 	var noise := _value_noise(rng, size, 8)
-	for y in size:
+	for y in height:
 		for x in size:
 			var rib := 0.5 + 0.5 * sin(TAU * x / 8.0)
-			var v := 0.62 + 0.22 * rib + (noise[y * size + x] - 0.5) * 0.12
+			var v := 0.62 + 0.22 * rib + (noise[(y % size) * size + x] - 0.5) * 0.12
 			img.set_pixel(x, y, Color(v, v, v))
 	for streak in 14:
 		var sx := rng.randi_range(0, size - 1)
-		var start := rng.randi_range(0, size / 2)
+		var start := rng.randi_range(0, height / 2)
 		var length := rng.randi_range(20, 90)
 		for k in length:
-			var y := posmod(start + k, size)
+			var y := posmod(start + k, height)
 			var fade := 1.0 - float(k) / length
 			for w in 2:
 				var px := Vector2i(posmod(sx + w, size), y)
 				img.set_pixelv(px, img.get_pixelv(px).lerp(Color("7a4024"), 0.45 * fade))
 	for x in size:
-		for y in range(size - rng.randi_range(4, 14), size):
+		for y in range(height - rng.randi_range(4, 14), height):
 			img.set_pixel(x, y, img.get_pixel(x, y).darkened(0.25))
+	return img
+
+
+## Wall textures that meet the ground (TownBuilder.grounded_box) are this tall, 8 m at its UVs, so a
+## wall's ground grime never comes round again up a building of two storeys.
+const WALL_TEX_HEIGHT := 256
+
+## Light painted render, 4 m wide when tiled at quarter-metre UVs (white: the vertex colour paints
+## it): blotchy, rain streaks running down from the top, grime splashed up the bottom.
+static func _render_grime(rng: RandomNumberGenerator) -> Image:
+	var size := 128
+	var height := WALL_TEX_HEIGHT
+	var img := Image.create(size, height, false, Image.FORMAT_RGB8)
+	var noise := _value_noise(rng, size, 6)
+	for y in height:
+		for x in size:
+			var v := 0.86 + (noise[(y % size) * size + x] - 0.5) * 0.14 + rng.randf_range(-0.03, 0.03)
+			img.set_pixel(x, y, Color(v, v, v))
+	for streak in 22:
+		var sx := rng.randi_range(0, size - 1)
+		var length := rng.randi_range(12, 70)
+		var width := rng.randi_range(1, 3)
+		for k in length:
+			var fade := (1.0 - float(k) / length) * 0.22
+			for w in width:
+				var px := Vector2i(posmod(sx + w, size), k)
+				img.set_pixelv(px, img.get_pixelv(px).darkened(fade))
+	# The bottom 0.6 m: splashed dirt, thickest at the ground.
+	var band := 20
+	for x in size:
+		var reach := band + rng.randi_range(-5, 5)
+		for k in reach:
+			var y := height - 1 - k
+			var amount := pow(1.0 - float(k) / reach, 1.5) * 0.45 + rng.randf_range(-0.04, 0.04)
+			img.set_pixel(x, y, img.get_pixel(x, y).lerp(Color("4a4238"), clampf(amount, 0.0, 1.0)))
+	return img
+
+
+## Bare concrete blocks, 0.4 by 0.2 m with recessed mortar joints, stains near the bottom.
+static func _block_wall(rng: RandomNumberGenerator) -> Image:
+	var size := 128
+	var height := WALL_TEX_HEIGHT
+	var img := Image.create(size, height, false, Image.FORMAT_RGB8)
+	var noise := _value_noise(rng, size, 8)
+	var bw := 12.8
+	var bh := 6.4
+	for y in height:
+		var row := floori(y / bh)
+		var shift := bw / 2.0 if row % 2 == 1 else 0.0
+		for x in size:
+			var v := 0.74 + (noise[(y % size) * size + x] - 0.5) * 0.12 + rng.randf_range(-0.05, 0.05)
+			var in_x := fposmod(x + shift, bw)
+			var in_y := fposmod(y, bh)
+			if in_x < 1.0 or in_y < 1.0:
+				v = 0.5
+			img.set_pixel(x, y, Color(v, v, v * 0.98))
+	for x in size:
+		for k in rng.randi_range(6, 16):
+			var y := height - 1 - k
+			img.set_pixel(x, y, img.get_pixel(x, y).darkened(0.2 * (1.0 - k / 16.0)))
 	return img
 
 

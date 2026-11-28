@@ -392,7 +392,7 @@ static func _motel(tools: Dictionary, spec: Dictionary, size: Vector2) -> void:
 	var trim := tool_for(tools, &"trim")
 	var front_z := hz - MOTEL_WALKWAY
 	var rooms_x1 := hx - MOTEL_STAIR
-	TownBuilder.cbox(trim, Vector3(rooms_x1 + hx, FLOOR * 2.0, size.y - MOTEL_WALKWAY), Vector3((rooms_x1 - hx) / 2.0, 0, (front_z - hz) / 2.0), paint)
+	TownBuilder.grounded_box(tool_for(tools, &"render"), Vector3(rooms_x1 + hx, FLOOR * 2.0, size.y - MOTEL_WALKWAY), Vector3((rooms_x1 - hx) / 2.0, 0, (front_z - hz) / 2.0), paint)
 	var per_floor := maxi(floori((rooms_x1 + hx) / MOTEL_ROOM), 1)
 	var room := (rooms_x1 + hx) / per_floor
 	var door: Color = [Color("6a2a24"), Color("2a4a5a"), Color("3a5a3a")][posmod(spec.seed, 3)]
@@ -476,18 +476,19 @@ static func _car_wash(tools: Dictionary, spec: Dictionary, size: Vector2) -> voi
 	var office_x1 := -hx + WASH_OFFICE
 	_floor(tools, Rect2(-hx, -hz, size.x, size.y), &"concrete_floor")
 	# The office: a rendered box with a window and a door on the street.
-	TownBuilder.cbox(trim, Vector3(WASH_OFFICE, 3.2, size.y), Vector3(-hx + WASH_OFFICE / 2.0, 0, 0), wall)
+	TownBuilder.grounded_box(tool_for(tools, &"render"), Vector3(WASH_OFFICE, 3.2, size.y), Vector3(-hx + WASH_OFFICE / 2.0, 0, 0), wall)
 	var p0 := Vector3(-hx, 0, hz)
 	_face_box(tool_for(tools, &"glass"), p0, Vector3.RIGHT, Vector3.BACK, 0.4, 1.8, 0.9, 1.3, 0.0, 0.05, GLASS)
 	_face_box(trim, p0, Vector3.RIGHT, Vector3.BACK, 2.5, 1.0, 0.0, 2.2, 0.0, 0.06, blue)
 	# The bays: a back wall, low dividers, columns at the front and a canopy over all of them.
 	var bays := maxi(floori((hx - office_x1) / WASH_BAY), 1)
 	var bay := (hx - office_x1) / bays
-	TownBuilder.cbox(trim, Vector3(hx - office_x1, 4.2, 0.3), Vector3((office_x1 + hx) / 2.0, 0, -hz + 0.15), wall)
+	var block := tool_for(tools, &"block")
+	TownBuilder.grounded_box(block, Vector3(hx - office_x1, 4.2, 0.3), Vector3((office_x1 + hx) / 2.0, 0, -hz + 0.15), wall)
 	for k in bays + 1:
 		var x := office_x1 + k * bay
 		if k > 0:
-			TownBuilder.cbox(trim, Vector3(0.25, 3.0, size.y - 1.2), Vector3(x - 0.125 if k == bays else x, 0, -0.6), wall)
+			TownBuilder.grounded_box(block, Vector3(0.25, 3.0, size.y - 1.2), Vector3(x - 0.125 if k == bays else x, 0, -0.6), wall)
 			TownBuilder.cbox(trim, Vector3(0.3, 4.2, 0.3), Vector3(x - 0.15 if k == bays else x, 0, hz - 0.3), blue)
 		if k < bays:
 			# A pair of brushes either side of the car's way in, near the back.
@@ -509,7 +510,7 @@ static func _workshop(tools: Dictionary, spec: Dictionary, size: Vector2) -> voi
 	var t := 0.3
 	_floor(tools, Rect2(-hx, -hz, size.x, size.y), &"concrete_floor")
 	for wall: AABB in _workshop_walls(size):
-		TownBuilder.cbox(trim, wall.size, Vector3(wall.get_center().x, wall.position.y, wall.get_center().z), paint)
+		TownBuilder.grounded_box(tool_for(tools, &"metal"), wall.size, Vector3(wall.get_center().x, wall.position.y, wall.get_center().z), paint)
 	TownBuilder.cbox(tool_for(tools, &"roof"), Vector3(size.x + 0.3, 0.25, size.y + 0.3), Vector3(0, h, 0), Color.WHITE)
 	var door := _roller_x(size)
 	# The roller's housing over the opening, a side door and a window, and the sign.
@@ -767,7 +768,7 @@ static func tool_for(tools: Dictionary, kind: StringName) -> MeshParts:
 	return TownBuilder.tool_for(tools, material(kind))
 
 
-## A shared material: facade, roof, signs, neon, numbers, clear_glass, chain, sheet, the floors,
+## A shared material: facade, roof, render, block, metal, signs, neon, numbers, clear_glass, chain, sheet, the floors,
 ## or one of TownBuilder's plain vertex-coloured ones (trim, glass).
 static func material(kind: StringName) -> StandardMaterial3D:
 	if kind in [&"trim", &"glass"]:
@@ -784,6 +785,14 @@ static func material(kind: StringName) -> StandardMaterial3D:
 				mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 				mat.emission_on_uv2 = true
 			&"roof": mat = TexCache.material(&"concrete", 5)
+			# Painted render, bare block and sheet metal: tinted by the vertex colour, with relief.
+			&"render", &"block", &"metal":
+				var tex: StringName = {&"render": &"render_grime", &"block": &"block_wall", &"metal": &"corrugated_wall"}[kind]
+				mat = TexCache.material(tex, 0)
+				mat.normal_enabled = true
+				mat.normal_texture = TexCache.normal(tex, 0, {&"render": 1.5, &"block": 3.0, &"metal": 4.0}[kind])
+				mat.metallic = 0.4 if kind == &"metal" else 0.0
+				mat.roughness = 0.6 if kind == &"metal" else 0.92
 			&"concrete_floor": mat = TexCache.material(&"concrete", 4)
 			&"gravel_floor": mat = TexCache.material(&"gravel", 0)
 			&"signs", &"neon", &"numbers":

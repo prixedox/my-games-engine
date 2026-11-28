@@ -27,6 +27,19 @@ static func texture(kind: StringName, seed: int) -> ImageTexture:
 	return _textures[key]
 
 
+## A normal map for `kind`'s texture, reading its brightness as height (dark mortar and ribs sink).
+static func normal(kind: StringName, seed: int, strength: float) -> ImageTexture:
+	var key := "%s:%d:normal:%.2f" % [kind, seed, strength]
+	if not _textures.has(key):
+		var img: Image = texture(kind, seed).get_image()
+		img.convert(Image.FORMAT_RGBA8)
+		img.bump_map_to_normal_map(strength)
+		img.generate_mipmaps()
+		_textures[key] = ImageTexture.create_from_image(img)
+		_generated += 1
+	return _textures[key]
+
+
 static func material(kind: StringName, seed: int, uv_scale: Vector3 = Vector3.ONE) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = texture(kind, seed)

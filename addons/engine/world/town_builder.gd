@@ -288,6 +288,26 @@ static func cbox(st: MeshParts, size: Vector3, pos: Vector3, colour: Color) -> v
 		quad(st, [c - right + up, c + right + up, c + right - up, c - right - up], normal, [Vector2(0, 0), Vector2(w, 0), Vector2(w, t), Vector2(0, t)], colour)
 
 
+## cbox for a wall texture 4 m wide and 8 m tall (TexGen.WALL_TEX_HEIGHT), pinned to the box's foot (its
+## bottom edge at v = 1), so the texture's bottom row (grime splashed up a wall) always meets the ground.
+static func grounded_box(st: MeshParts, size: Vector3, pos: Vector3, colour: Color) -> void:
+	var h := size / 2.0
+	var mid := pos + Vector3(0, h.y, 0)
+	var top_v := 1.0 - size.y / 8.0
+	for f: Array in [
+		[Vector3.BACK, Vector3.RIGHT, h.x, h.z], [Vector3.FORWARD, Vector3.LEFT, h.x, h.z],
+		[Vector3.RIGHT, Vector3.FORWARD, h.z, h.x], [Vector3.LEFT, Vector3.BACK, h.z, h.x],
+	]:
+		var normal: Vector3 = f[0]
+		var right: Vector3 = f[1] * f[2]
+		var up := Vector3(0, h.y, 0)
+		var c: Vector3 = mid + normal * f[3]
+		var w: float = f[2] * 0.5
+		quad(st, [c - right + up, c + right + up, c + right - up, c - right - up], normal, [Vector2(0, top_v), Vector2(w, top_v), Vector2(w, 1.0), Vector2(0, 1.0)], colour)
+	quad(st, [mid + Vector3(-h.x, h.y, -h.z), mid + Vector3(h.x, h.y, -h.z), mid + Vector3(h.x, h.y, h.z), mid + Vector3(-h.x, h.y, h.z)], Vector3.UP,
+		[Vector2(0, 0), Vector2(h.x * 0.5, 0), Vector2(h.x * 0.5, h.z * 0.5), Vector2(0, h.z * 0.5)], colour)
+
+
 ## The upper-floor material of town `style`, glowing through its lit-window mask at night.
 static func facade_material(style: int) -> StandardMaterial3D:
 	if not _facades.has(style):
