@@ -17,6 +17,10 @@ const EXIT_END_GAP := 0.8
 const BAIL_DAMAGE_PER_MS := 1.2
 const BAIL_KEEP := 0.35
 const BAIL_GAP := 0.6
+## A crash this sharp (change in speed, m/s) throws the rider off a motorbike, over the bars, keeping
+## this share of the speed it had.
+const THROW_OFF_DV := 6.0
+const THROW_KEEP := 0.6
 ## The one real headlight in the game, on the player's car after dark (others fake a pool).
 const BEAM_ENERGY := 14.0
 const BEAM_RANGE := 30.0
@@ -92,6 +96,8 @@ func _try_enter() -> void:
 	if best == null:
 		return
 	car = best
+	if CarSpecs.is_bike(car.spec):
+		car.crashed.connect(_on_bike_crash)
 	_player.set_driving(true)
 	if car.has_meta("traffic"):
 		_carjack(car)
@@ -187,6 +193,20 @@ func _bail() -> void:
 		return
 
 
+func _on_bike_crash(delta_v: float) -> void:
+	if car == null or delta_v < THROW_OFF_DV:
+		return
+	var was := car.velocity_before_hit()
+	var ahead := -car.global_basis.z
+	for p: Vector3 in [car.global_position + ahead * (car.spec.body.z / 2.0 + BAIL_GAP), car.door_point(Car.LEFT), car.door_point(Car.RIGHT)]:
+		var spot := _floor_under(p)
+		if _is_free(car, spot):
+			_leave(spot)
+			_player.take_damage(delta_v * BAIL_DAMAGE_PER_MS, null)
+			_player.tumble(Vector3(was.x, 0, was.z) * THROW_KEEP)
+			return
+
+
 ## Out of the car no matter what (the player died), straight to `to`: never next to
 ## the car, where a capsule switching collision back on would shove it.
 func force_exit(to: Vector3) -> void:
@@ -196,6 +216,8 @@ func force_exit(to: Vector3) -> void:
 
 func _leave(spot: Vector3) -> void:
 	var left := car
+	if car.crashed.is_connected(_on_bike_crash):
+		car.crashed.disconnect(_on_bike_crash)
 	car.set_controls(0, 0, 0, false)
 	car.unseat(Car.LEFT)
 	if is_instance_valid(_beam):
