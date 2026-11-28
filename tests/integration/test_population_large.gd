@@ -85,13 +85,15 @@ func test_a_quiet_place_keeps_most_of_the_pool_parked() -> void:
 	var pop := _population(player, 20, 6, density)
 	await wait_physics_frames(3)
 	var there := Vector2(2000, 30)
+	# Cars that started out there already stay; only the rest are held to the density.
+	var already := pop.traffic.filter(func(c: Car) -> bool: return _flat(c).distance_to(there) <= Population.TRAFFIC_FAR).size()
 	player.global_position = Vector3(there.x, 0, there.y)
 	pop.refill_around(there)
 	assert_eq(_about(pop.pedestrians).size(), 4, "a fifth of the pool out where the density is 0.2")
 	for p in pop.pedestrians:
 		if Population.is_parked(p):
 			assert_false(p.visible, "the rest are parked out of sight")
-	assert_lte(_about(pop.traffic).size(), 1, "and about a fifth of the traffic")
+	assert_lte(_about(pop.traffic).size(), maxi(1, already), "and about a fifth of the traffic")
 	# Back in town everyone comes out again.
 	player.global_position = Vector3(300, 0, 30)
 	pop.refill_around(Vector2(300, 30))
@@ -136,3 +138,20 @@ func test_a_game_picks_the_traffic_models_but_the_patrol_stays_police() -> void:
 			assert_true(pop.traffic[i].get_node("TrafficDriver") != null and pop.traffic[i].lights.size() > 0, "the patrol is a police car")
 		else:
 			assert_eq(pop.traffic[i].kind, &"test_traffic_hatch")
+
+
+func test_no_two_walkers_are_put_in_one_spot() -> void:
+	var player := _player_at(Vector2(100, 20))
+	var pop := _population(player, 60, 2)
+	await wait_physics_frames(3)
+	var there := Vector2(1500, 30)
+	player.global_position = Vector3(there.x, 0, there.y)
+	pop.refill_around(there)
+	var about := _about(pop.pedestrians)
+	for i in about.size():
+		for j in range(i + 1, about.size()):
+			assert_gte(_flat(about[i]).distance_to(_flat(about[j])), Population.SPOT_CLEAR, "%s and %s apart" % [about[i].name, about[j].name])
+	for k in 60:
+		await get_tree().physics_frame
+	for p in about:
+		assert_lt(p.velocity.length(), 10.0, "%s walks, not flung" % p.name)

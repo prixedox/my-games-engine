@@ -29,6 +29,8 @@ const SETTLE_TO := Vector2(CLEAR_OF_SPAWN, 150.0)
 const TRAFFIC_SETTLE_TO := Vector2(60.0, 220.0)
 ## Random spots tried against the density before a round gives up on placing someone.
 const SPOT_TRIES := 8
+## No one is placed closer than this to anyone already standing there.
+const SPOT_CLEAR := 1.5
 ## Townspeople in view pose every frame up to FULL_POSE_RANGE from the player, at 30 a second
 ## to HALF_POSE_RANGE, and at 15 beyond; out of view, at 15 (their shadows may still show);
 ## checked every DETAIL_EVERY_S, often enough that someone turned into view is soon smooth.
@@ -88,9 +90,12 @@ static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed:
 	var nodes := range(walk.points.size()).filter(func(i: int) -> bool: return walk.points[i].distance_to(home) >= CLEAR_OF_SPAWN)
 	var round_home := pop._walk_spots(home, SETTLE_TO, Vector2.ZERO)
 	var want := pop._wanted_near(home, pedestrians)
+	var taken: Array[Vector2] = []
 	for k in pedestrians:
-		var node := pop._pick_spot(round_home) if k < want else -1
-		pop._add_pedestrian(node if node >= 0 else nodes[rng.randi() % nodes.size()])
+		var node := pop._pick_spot(round_home, taken) if k < want else -1
+		node = node if node >= 0 else nodes[rng.randi() % nodes.size()]
+		taken.append(walk.points[node])
+		pop._add_pedestrian(node)
 	for prop: Dictionary in layout.props:
 		if prop.kind == &"market_stall":
 			pop._add_stallholder(prop)
@@ -200,9 +205,13 @@ func recycle_walkers(here: Vector2, ring: Vector2, look: Vector2, most: int) -> 
 		return 0
 	var want := _wanted_near(here, pedestrians.size())
 	var spots := _walk_spots(here, ring, look) if about < want else PackedInt32Array()
+	var taken: Array[Vector2] = []
+	for p: Pedestrian in pedestrians:
+		if not p.is_dead() and not p in far:
+			taken.append(_flat(p.global_position))
 	var moved := 0
 	for p in far:
-		var node := _pick_spot(spots) if about < want and moved < most else -1
+		var node := _pick_spot(spots, taken) if about < want and moved < most else -1
 		if node < 0:
 			_park(p)
 			continue
@@ -211,6 +220,7 @@ func recycle_walkers(here: Vector2, ring: Vector2, look: Vector2, most: int) -> 
 		p.global_position = Vector3(at.x, _walk.height_at(at) + GroundBuilder.KERB_HEIGHT + 0.05, at.y)
 		p.velocity = Vector3.ZERO
 		p.brain = PedBrain.new(_walk, node, _rng.randi())
+		taken.append(at)
 		about += 1
 		moved += 1
 	return moved
@@ -285,13 +295,17 @@ func _keeps(xz: Vector2) -> bool:
 	return density.is_null() or _rng.randf() < density.call(xz)
 
 
-## A random one of `nodes` that passes the density roll, or -1 after SPOT_TRIES misses.
-func _pick_spot(nodes: PackedInt32Array) -> int:
+## A random one of `nodes` that passes the density roll and is SPOT_CLEAR from everyone in `taken`
+## (two walkers put in one spot fling each other apart), or -1 after SPOT_TRIES misses.
+func _pick_spot(nodes: PackedInt32Array, taken: Array[Vector2]) -> int:
 	if nodes.is_empty():
 		return -1
 	for attempt in SPOT_TRIES:
 		var node := nodes[_rng.randi() % nodes.size()]
-		if _keeps(_walk.points[node]):
+		var at := _walk.points[node]
+		if taken.any(func(q: Vector2) -> bool: return q.distance_to(at) < SPOT_CLEAR):
+			continue
+		if _keeps(at):
 			return node
 	return -1
 
