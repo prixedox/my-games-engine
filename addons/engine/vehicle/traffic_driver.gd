@@ -49,6 +49,13 @@ const TURN_ROUND_SPEED := 2.5
 const TURN_ROUND_MARGIN := 0.8
 ## Two cars stuck nose to nose: the one further out of its lane reverses this long to make room.
 const BACK_OFF_S := 2.0
+## A bus waits this long at each stop, halting with its front door (this far behind the nose) by it.
+const STOP_WAIT_S := 8.0
+const STOP_DOOR_BACK := 1.2
+## A stop counts when it stands this far or less to the right of the lane (on the kerb beside it).
+const STOP_SIDE_REACH := 8.0
+## A loaded bus brakes gently into a stop; one that overshoots by less than its length still stops.
+const STOP_BRAKING := 1.5
 
 var brain: TrafficBrain
 var car: Car
@@ -83,6 +90,10 @@ var _turn_backing := false
 ## +1 turning round to the left, -1 to the right.
 var _turn_side := 1.0
 var _back_off_s := 0.0
+## Bus stops: the car halts beside each one it passes on its right (see STOP_WAIT_S); empty for none.
+var stops := PackedVector2Array()
+var _stop_wait_s := 0.0
+var _last_stop := -1
 
 
 static func attach(target: Car, graph: LaneGraph, lane: int, seed: int, junction_locks: JunctionLocks, driver: BodyMesh = null) -> TrafficDriver:
@@ -98,6 +109,22 @@ static func attach(target: Car, graph: LaneGraph, lane: int, seed: int, junction
 	# Built from the same seed a carjack gives the pedestrian it pulls out.
 	d._body = driver if driver else BodyMesh.build(target.get_instance_id())
 	target.seat(d._body, Car.LEFT)
+	return d
+
+
+## `car` as a bus: placed at the start of the round through `waypoints` (LaneRoute.loop), driving it
+## for ever and waiting at each of `stops`. Null after a push_error when no round is found.
+static func attach_bus(target: Car, graph: LaneGraph, waypoints: PackedVector2Array, bus_stops: PackedVector2Array, seed: int, junction_locks: JunctionLocks) -> TrafficDriver:
+	var round_trip := LaneRoute.loop(graph, waypoints)
+	if round_trip.is_empty():
+		push_error("TrafficDriver.attach_bus: no round of lanes through %s" % waypoints)
+		return null
+	var info: Dictionary = graph.lanes[round_trip[0]]
+	var at: Vector2 = info.points[0]
+	target.global_transform = Transform3D(Basis(Vector3.UP, atan2(-info.dir.x, -info.dir.y)), Vector3(at.x, WorldBuilder.PARKED_DROP, at.y))
+	var d := attach(target, graph, round_trip[0], seed, junction_locks)
+	d.brain.set_loop(round_trip)
+	d.stops = bus_stops
 	return d
 
 
@@ -135,7 +162,7 @@ func _physics_process(delta: float) -> void:
 			_passing = null
 		else:
 			target -= LaneGraph.right_of(lane_dir) * brain.graph.lanes[brain.lane].offset * 2.0
-	var want := brain.target_speed(pos)
+	var want := minf(brain.target_speed(pos), _stop_speed(pos, delta))
 	if _siren_behind():
 		# Creep over to the kerb (steering needs the wheels turning), then stop there.
 		var info: Dictionary = brain.graph.lanes[brain.lane]
@@ -198,6 +225,34 @@ func _physics_process(delta: float) -> void:
 	standstill_s = standstill_s + delta if absf(speed) < STUCK_SPEED else 0.0
 	if standstill_s > RESPAWN_AFTER and _out_of_sight(car.global_position):
 		_respawn()
+
+
+## The speed that halts the car at the next bus stop ahead on its right, 0 while waiting there,
+## INF with no stop to heed.
+func _stop_speed(pos: Vector2, delta: float) -> float:
+	if _stop_wait_s > 0.0:
+		_stop_wait_s -= delta
+		return 0.0
+	var dir: Vector2 = brain.graph.lanes[brain.lane].dir
+	var right := LaneGraph.right_of(dir)
+	var door: float = car.spec.body.z / 2.0 - STOP_DOOR_BACK
+	var want := INF
+	for i in stops.size():
+		var rel := stops[i] - pos
+		if i == _last_stop:
+			if rel.length() > car.spec.body.z * 2.0:
+				_last_stop = -1
+			continue
+		var side := rel.dot(right)
+		var to_go := rel.dot(dir) - door
+		if side < 0.0 or side > STOP_SIDE_REACH or to_go < -car.spec.body.z:
+			continue
+		if to_go < 0.5 and car.forward_speed() < STUCK_SPEED:
+			_last_stop = i
+			_stop_wait_s = STOP_WAIT_S
+			return 0.0
+		want = minf(want, sqrt(2.0 * STOP_BRAKING * maxf(to_go, 0.0)))
+	return want
 
 
 ## A police car on a chase (siren on, driver not yet at the player), close behind

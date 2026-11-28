@@ -10,6 +10,49 @@ const HOPELESS := 10000.0
 ## direction on it), both ends included.
 static func find(graph: LaneGraph, from_lane: int, to: Vector2) -> PackedInt32Array:
 	var piece: int = graph.lanes[graph.nearest_lane(to)].piece
+	var route := _search(graph, from_lane, func(lane: int) -> bool: return graph.lanes[lane].piece == piece)
+	if route.is_empty():
+		push_error("LaneRoute.find: no route from lane %d to road piece %d near %s; the lane graph is not strongly connected" % [from_lane, piece, to])
+		return PackedInt32Array([from_lane])
+	return route
+
+
+## Lanes from `from_lane` on to `to_lane` itself, both ends included; a lane to itself goes all the
+## way round. Empty after a push_error when `to_lane` cannot be reached.
+static func find_lane(graph: LaneGraph, from_lane: int, to_lane: int) -> PackedInt32Array:
+	var route := PackedInt32Array()
+	if from_lane == to_lane:
+		# Round from each next lane, keeping the shortest.
+		for n in graph.next[from_lane]:
+			var rest := _search(graph, n, func(lane: int) -> bool: return lane == to_lane)
+			if not rest.is_empty() and (route.is_empty() or route_length(graph, rest) < route_length(graph, route.slice(1))):
+				route = PackedInt32Array([from_lane]) + rest
+	else:
+		route = _search(graph, from_lane, func(lane: int) -> bool: return lane == to_lane)
+	if route.is_empty():
+		push_error("LaneRoute.find_lane: no route from lane %d to lane %d; the lane graph is not strongly connected" % [from_lane, to_lane])
+	return route
+
+
+## A closed round of lanes passing every point of `waypoints` in order and back to the first: the
+## lanes to drive, starting with the one by the first point. A bus route.
+static func loop(graph: LaneGraph, waypoints: PackedVector2Array) -> PackedInt32Array:
+	if waypoints.size() < 2:
+		push_error("LaneRoute.loop: needs two or more waypoints, got %d" % waypoints.size())
+		return PackedInt32Array()
+	var start := best_start(graph, waypoints[0], waypoints[1])
+	var lanes := PackedInt32Array([start])
+	for k in range(1, waypoints.size()):
+		lanes += find(graph, lanes[lanes.size() - 1], waypoints[k]).slice(1)
+	var closing := find_lane(graph, lanes[lanes.size() - 1], start)
+	if closing.is_empty():
+		return PackedInt32Array()
+	# The closing route ends on the start lane, which the round already begins with.
+	return lanes + closing.slice(1, closing.size() - 1)
+
+
+## Dijkstra from `from_lane` until `is_goal` accepts a lane; the lanes there, or empty.
+static func _search(graph: LaneGraph, from_lane: int, is_goal: Callable) -> PackedInt32Array:
 	var goal := -1
 	var dist := {from_lane: 0.0}
 	var came_from := {from_lane: -1}
@@ -20,7 +63,7 @@ static func find(graph: LaneGraph, from_lane: int, to: Vector2) -> PackedInt32Ar
 			if dist[open[k]] < dist[open[best]]:
 				best = k
 		var lane: int = open.pop_at(best)
-		if graph.lanes[lane].piece == piece:
+		if is_goal.call(lane):
 			goal = lane
 			break
 		for n in graph.next[lane]:
@@ -30,10 +73,9 @@ static func find(graph: LaneGraph, from_lane: int, to: Vector2) -> PackedInt32Ar
 				came_from[n] = lane
 				if not n in open:
 					open.append(n)
-	if goal < 0:
-		push_error("LaneRoute.find: no route from lane %d to road piece %d near %s; the lane graph is not strongly connected" % [from_lane, piece, to])
-		return PackedInt32Array([from_lane])
 	var route := PackedInt32Array()
+	if goal < 0:
+		return route
 	var at := goal
 	while at != -1:
 		route.insert(0, at)
