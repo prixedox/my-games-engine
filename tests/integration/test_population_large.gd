@@ -5,7 +5,7 @@ extends GutTest
 const LENGTH := 2600.0
 
 
-func _population(player: Node3D, walkers := 20, cars := 6, density := Callable()) -> Population:
+func _population(player: Node3D, walkers := 20, cars := 6, density := Callable(), pick := Callable()) -> Population:
 	var l := EstateLayout.new()
 	l.size = Vector2(LENGTH, 60)
 	# Short pieces, as between a town's junctions: each lane is a piece.
@@ -14,7 +14,7 @@ func _population(player: Node3D, walkers := 20, cars := 6, density := Callable()
 	l.spawn = Vector3(100, 0, 20)
 	var world := WorldBuilder.build(l)
 	add_child_autofree(world)
-	var pop := Population.spawn(l, WalkGraph.from_layout(l), LaneGraph.from_layout(l), 7, world.get_node("Cars"), player, null, walkers, cars, density)
+	var pop := Population.spawn(l, WalkGraph.from_layout(l), LaneGraph.from_layout(l), 7, world.get_node("Cars"), player, null, walkers, cars, density, pick)
 	add_child_autofree(pop)
 	return pop
 
@@ -123,3 +123,16 @@ func test_a_parked_car_leaves_its_junction_free() -> void:
 	assert_true(car.parked, "a far car beyond this round's cap is parked")
 	assert_eq(driver.holding, -1)
 	assert_true(pop.junction_locks.claim(0, self), "its junction is free for others")
+
+
+func test_a_game_picks_the_traffic_models_but_the_patrol_stays_police() -> void:
+	var spec := CarSpecs.get_spec(&"hranatka")
+	spec.name = "Test Hatch"
+	assert_true(CarSpecs.register(&"test_traffic_hatch", spec))
+	var pick := func(_rng: RandomNumberGenerator) -> StringName: return &"test_traffic_hatch"
+	var pop := _population(_player_at(Vector2(100, 20)), 2, 8, Callable(), pick)
+	for i in pop.traffic.size():
+		if i == Population.PATROL:
+			assert_true(pop.traffic[i].get_node("TrafficDriver") != null and pop.traffic[i].lights.size() > 0, "the patrol is a police car")
+		else:
+			assert_eq(pop.traffic[i].kind, &"test_traffic_hatch")

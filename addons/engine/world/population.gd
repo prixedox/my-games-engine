@@ -66,8 +66,10 @@ var wanted: Wanted
 
 ## `player` keeps stuck traffic from being recycled where it can be seen. `pedestrians` and
 ## `traffic_count` size the pool (stallholders apart); `density` is described at its var.
+## `pick_kind` (rng -> a CarSpecs kind) chooses each traffic car's model; empty cycles CarSpecs.KINDS.
+## The PATROL slot is always a police car.
 ## Everyone starts round `layout.spawn`; those the density there does not want start anywhere.
-static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed: int, cars: Node3D, player: Node3D, crime_log: CrimeLog = null, pedestrians := PEDESTRIANS, traffic_count := TRAFFIC, density := Callable()) -> Population:
+static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed: int, cars: Node3D, player: Node3D, crime_log: CrimeLog = null, pedestrians := PEDESTRIANS, traffic_count := TRAFFIC, density := Callable(), pick_kind := Callable()) -> Population:
 	var pop := Population.new()
 	pop.name = "Population"
 	pop._walk = walk
@@ -116,7 +118,7 @@ static func spawn(layout: EstateLayout, walk: WalkGraph, lanes: LaneGraph, seed:
 		var at := pts[pts.size() / 2]
 		if placed.any(func(q: Vector2) -> bool: return q.distance_to(at) < TRAFFIC_GAP):
 			continue
-		var kind: StringName = CarSpecs.KINDS[pop.traffic.size() % CarSpecs.KINDS.size()]
+		var kind: StringName = CarSpecs.KINDS[pop.traffic.size() % CarSpecs.KINDS.size()] if pick_kind.is_null() else pick_kind.call(rng)
 		# A patrol on its rounds; it hands out speeding tickets.
 		var patrol := pop.traffic.size() == PATROL
 		var car := CarBuilder.build_police(100 + pop.traffic.size()) if patrol else CarBuilder.build(kind, 100 + pop.traffic.size())
