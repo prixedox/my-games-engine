@@ -44,7 +44,7 @@ func setup(player: Player, camera: FollowCamera, crime_log: CrimeLog = null) -> 
 
 func owned() -> Array[StringName]:
 	var out: Array[StringName] = []
-	for id in WeaponSpecs.ORDER:
+	for id in WeaponSpecs.order():
 		if states.has(id):
 			out.append(id)
 	return out
@@ -73,7 +73,7 @@ func select(id: StringName) -> void:
 ## when that is already from `g`.
 func select_group(g: int) -> void:
 	var mine: Array[StringName] = []
-	for id: StringName in WeaponSpecs.GROUPS[g]:
+	for id: StringName in WeaponSpecs.groups()[g]:
 		if states.has(id):
 			mine.append(id)
 	if mine.is_empty():

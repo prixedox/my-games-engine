@@ -55,6 +55,6 @@ static func fire_at(shooter: Node3D, gun: StringName, muzzle: Vector3, target: N
 	else:
 		aim += Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 0.8), rng.randf_range(-1, 1))
 	ImpactFx.muzzle(parent, muzzle, aim - muzzle)
-	Sfx.at(StringName("shot_%s" % gun), muzzle)
+	Sfx.at(StringName("shot_%s" % WeaponSpecs.sound_id(gun)), muzzle)
 	WeaponMeshes.tracer(parent, muzzle, aim, Arsenal.TRACER_S)
 	return hit

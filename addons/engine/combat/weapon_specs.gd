@@ -1,6 +1,8 @@
 class_name WeaponSpecs
 extends RefCounted
 ## The player's weapons. Fictional names, no real manufacturer marks.
+## A game adds its own with register(): each new kind is drawn, animated and heard as the
+## built-in weapon its spec names in `looks`, and sits in the number-key slot `group`.
 
 const ORDER: Array[StringName] = [
 	&"fists", &"knife", &"bat", &"crowbar", &"pistol", &"sokol", &"shotgun", &"vosa",
@@ -17,6 +19,7 @@ const GROUPS: Array[Array] = [
 ]
 const MELEE_KEYS: Array[String] = ["name", "kind", "damage", "cooldown", "reach"]
 const THROWN_KEYS: Array[String] = ["name", "kind", "damage", "cooldown", "mag", "reload", "radius", "throw_speed", "pickup_ammo"]
+const ADDED_KEYS: Array[String] = ["looks", "group"]
 const HITSCAN_KEYS: Array[String] = ["name", "kind", "damage", "cooldown", "mag", "reload", "range", "spread_move", "spread_aim"]
 
 const _SPECS := {
@@ -82,23 +85,78 @@ const _SPECS := {
 }
 
 
-## The group `id` belongs to, as an index into GROUPS.
+## A game's own weapons (and built-ins it replaced), beside _SPECS.
+static var _added: Dictionary = {}
+
+
+## Adds a game's weapon, or replaces a built-in one (to rename or retune it), after checking it;
+## false after a push_error naming what is wrong. A new kind needs `looks` (a built-in id it is
+## drawn and heard as) and `group` (its number-key slot, an index into GROUPS); a replaced
+## built-in keeps its own look and slot.
+static func register(id: StringName, spec: Dictionary) -> bool:
+	var err := validate(spec)
+	if err == "" and not _SPECS.has(id):
+		for key in ADDED_KEYS:
+			if not spec.has(key):
+				err = "a new weapon needs '%s'" % key
+				break
+	if err == "" and spec.has("group") and not (spec.group is int and spec.group >= 0 and spec.group < GROUPS.size()):
+		err = "group %s is not a slot, expected 0 to %d" % [spec.group, GROUPS.size() - 1]
+	if err == "" and _SPECS.has(id) and (spec.has("looks") or spec.has("group")):
+		err = "a built-in weapon keeps its own look and slot; leave out 'looks' and 'group'"
+	if err != "":
+		push_error("WeaponSpecs.register: '%s': %s" % [id, err])
+		return false
+	_added[id] = spec.duplicate(true)
+	return true
+
+
+## Every weapon in the order the arsenal lists them: the built-in ORDER, then the registered ones.
+static func order() -> Array[StringName]:
+	var out: Array[StringName] = ORDER.duplicate()
+	for id: StringName in _added:
+		if not id in out:
+			out.append(id)
+	return out
+
+
+## GROUPS with each registered weapon added to its slot.
+static func groups() -> Array[Array]:
+	var out: Array[Array] = []
+	for group in GROUPS:
+		out.append(group.duplicate())
+	for id: StringName in _added:
+		if _added[id].has("group"):
+			out[_added[id].group].append(id)
+	return out
+
+
+## The group `id` belongs to, as an index into groups().
 static func group_of(id: StringName) -> int:
-	for g in GROUPS.size():
-		if id in GROUPS[g]:
+	var all := groups()
+	for g in all.size():
+		if id in all[g]:
 			return g
-	push_error("WeaponSpecs.group_of: '%s' is in no group of %s" % [id, GROUPS])
+	push_error("WeaponSpecs.group_of: '%s' is in no group of %s" % [id, all])
 	return 0
 
 
-## The name the weapon's sounds go by: its own id unless it borrows another's.
+## The built-in weapon `id` is drawn and animated as: its own id unless registered with `looks`.
+## Unknown ids (fists, pickups) come back as they are.
+static func look_of(id: StringName) -> StringName:
+	return _raw(id).get("looks", id)
+
+
+## The name the weapon's sounds go by: its own id unless it borrows another's (`sounds`), or,
+## for a registered weapon, the one it looks like.
 static func sound_id(id: StringName) -> StringName:
-	return _SPECS[id].get("sounds", id) if _SPECS.has(id) else id
+	var spec := _raw(id)
+	return spec.get("sounds", sound_id(spec.looks) if spec.has("looks") else id)
 
 
 ## True for guns held in both hands (the sawn-off, the rifle).
 static func is_two_handed(id: StringName) -> bool:
-	return _SPECS.has(id) and _SPECS[id].get("two_handed", false)
+	return _raw(id).get("two_handed", false)
 
 
 ## Share of a pellet's (or round's) damage left after `distance` metres: all of it up
@@ -111,12 +169,17 @@ static func falloff(spec: Dictionary, distance: float) -> float:
 
 ## A copy of the spec, or {} after a push_error for an unknown id.
 static func get_spec(id: StringName) -> Dictionary:
-	if not _SPECS.has(id):
-		push_error("WeaponSpecs.get_spec: unknown weapon '%s', expected one of %s" % [id, ORDER])
+	if not _added.has(id) and not _SPECS.has(id):
+		push_error("WeaponSpecs.get_spec: unknown weapon '%s', expected one of %s" % [id, order()])
 		return {}
-	var spec: Dictionary = _SPECS[id].duplicate(true)
+	var spec: Dictionary = _raw(id).duplicate(true)
 	spec.id = id
 	return spec
+
+
+## The stored spec (not a copy), {} for an unknown id.
+static func _raw(id: StringName) -> Dictionary:
+	return _added.get(id, _SPECS.get(id, {}))
 
 
 static func validate(spec: Dictionary) -> String:
@@ -132,4 +195,9 @@ static func validate(spec: Dictionary) -> String:
 		for key: String in ["damage", "every", "hit_chance", "burst", "keep", "range"]:
 			if not spec.enemy.has(key):
 				return "weapon %s's enemy use is missing '%s'" % [spec.name, key]
+	if spec.has("looks"):
+		if not _SPECS.has(spec.looks):
+			return "weapon %s looks like '%s', which is not a built-in weapon of %s" % [spec.name, spec.looks, ORDER]
+		if _SPECS[spec.looks].kind != spec.kind:
+			return "weapon %s is %s but looks like '%s', which is %s" % [spec.name, spec.kind, spec.looks, _SPECS[spec.looks].kind]
 	return ""

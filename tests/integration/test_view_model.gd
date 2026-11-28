@@ -99,3 +99,34 @@ func test_the_players_own_hands_hold_the_gun() -> void:
 	assert_almost_eq(_wrist(view, BodyParts.Bone.L_HAND), fore_end, Vector3.ONE * 0.02, "both hands")
 	for g: GeometryInstance3D in view.get_node("Arms").find_children("*", "GeometryInstance3D", true, false):
 		assert_eq(g.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "the near arms cast no shadow")
+
+
+func test_a_registered_weapon_is_given_selected_fired_and_drawn() -> void:
+	var spec := WeaponSpecs.get_spec(&"pistol")
+	spec.erase("id")
+	spec.name = "Taser"
+	spec.looks = &"pistol"
+	spec.group = 1
+	assert_true(WeaponSpecs.register(&"test_taser", spec))
+	_arsenal.select(&"fists")
+	_arsenal.give(&"test_taser", 6)
+	_arsenal.select_group(1)
+	assert_eq(_arsenal.current, &"pistol", "the slot's built-in comes first")
+	_arsenal.select_group(1)
+	assert_eq(_arsenal.current, &"test_taser", "pressed again, the slot steps on to it")
+	await wait_physics_frames(2)
+	var held: Node3D = _arsenal._held
+	assert_eq(held.get_parent(), _player.right_hand(), "drawn in third person")
+	assert_gt(held.find_children("*", "GeometryInstance3D", true, false).size(), 0)
+	_camera.first_person(_player)
+	await wait_physics_frames(2)
+	assert_eq(_view().weapon, &"test_taser")
+	assert_gt(_view().find_children("*", "GeometryInstance3D", true, false).size(), 0, "drawn in first person")
+	var loaded: int = _arsenal.states[&"test_taser"].ammo_in_mag
+	watch_signals(_arsenal)
+	Input.action_press("fire")
+	await wait_physics_frames(2)
+	Input.action_release("fire")
+	assert_signal_emitted(_arsenal, "fired")
+	assert_eq(_arsenal.states[&"test_taser"].ammo_in_mag, loaded - 1)
+	WeaponSpecs._added.clear()
