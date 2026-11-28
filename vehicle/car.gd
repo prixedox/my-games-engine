@@ -29,6 +29,9 @@ var damage := CarDamage.new()
 var occupied := false
 ## Frozen by CarSleeper while it stands empty and still; it unfreezes the car before anything can hit it.
 var resting := false
+## Taken off the road by Population (hidden, physics off) until it is wanted near the player;
+## CarSleeper leaves such a car alone.
+var parked := false
 var wheels: Array[VehicleWheel3D] = []
 ## Set by CarBuilder: the painted body mesh and the smoke emitter at the engine.
 var body_mesh: MeshInstance3D

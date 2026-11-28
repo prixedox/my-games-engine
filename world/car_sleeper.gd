@@ -27,6 +27,8 @@ func _physics_process(_delta: float) -> void:
 		if not car.freeze and not car.sleeping and car.can_process():
 			moving.append(_flat(car.global_position))
 	for car: Car in _cars.get_children():
+		if car.parked:
+			continue
 		var d := xz.distance_to(_flat(car.global_position))
 		# The streamer's radii, so a car sleeps and wakes with the cells around it.
 		if d > WorldStreamer.UNLOAD_RADIUS and not car.occupied:
