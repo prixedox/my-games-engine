@@ -146,7 +146,10 @@ var aim_pose := false
 ## How far the aim points up (negative: down), radians; tilts the arms and head.
 var aim_pitch := 0.0
 ## What the right hand holds, &"fists", &"bat" or &"pistol": picks the aim stance.
-var held: StringName = &"fists"
+var held: StringName = &"fists":
+	set(v):
+		held = v
+		_look = WeaponSpecs.look_of(v)
 ## Off the ground: the legs tuck while rising and reach down while falling.
 var airborne := false
 ## Metres per second, up positive, while `airborne`.
@@ -253,6 +256,8 @@ var _clip: Dictionary = {}
 var _clip_t := 0.0
 var _jab_next := true
 var _pose_wait_s := 0.0
+## The built-in weapon `held` is drawn as (WeaponSpecs.look_of), which picks the stance and recoil.
+var _look: StringName = &"fists"
 var _guard := false
 var _guard_w := 0.0
 var _heavy_hold := false
@@ -589,6 +594,7 @@ func set_speed(m_s: float) -> void:
 ## combo `step` 0 (the swing from the right shoulder), 1 (the back-swing returning across the body)
 ## or 2 (the overhead chop). Other weapons have only step 0.
 func strike(weapon: StringName, step := 0) -> void:
+	weapon = WeaponSpecs.look_of(weapon)
 	var steps := BodyClips.TOOL_COMBO.size() if weapon in [&"bat", &"crowbar"] else 1
 	if step < 0 or step >= steps:
 		push_error("BodyMesh.strike: '%s' has no combo step %d, expected 0 to %d" % [weapon, step, steps - 1])
@@ -717,6 +723,7 @@ func _interrupt() -> void:
 
 ## Reloads `weapon` (a gun) by hand; a strike cuts it short.
 func reload(weapon: StringName) -> void:
+	weapon = WeaponSpecs.look_of(weapon)
 	match weapon:
 		&"shotgun":
 			_clip = BodyClips.RELOAD_SHOTGUN
@@ -1195,13 +1202,13 @@ func _add_look(delta: float) -> void:
 func _add_aim(delta: float) -> void:
 	_raise_s = maxf(_raise_s - delta, 0.0)
 	# A long gun is never held in one hand: lowered across the body when not aimed.
-	if WeaponSpecs.is_two_handed(held):
+	if WeaponSpecs.is_two_handed(_look):
 		_blend_arms(BodyClips.CARRY_SHOTGUN, 1.0)
 	_aim_w = _ease(_aim_w, 1.0 if aim_pose or _raise_s > 0.0 else 0.0, AIM_EASE, delta)
 	if _aim_w <= 0.01:
 		return
 	var w := _aim_w
-	match &"long_gun" if WeaponSpecs.is_two_handed(held) else held:
+	match &"long_gun" if WeaponSpecs.is_two_handed(_look) else _look:
 		&"long_gun":
 			var p := aim_pitch
 			_rot[B.SPINE] = _rot[B.SPINE].lerp(Vector3(p * 0.2, 0, 0), w)
@@ -1310,12 +1317,12 @@ func _add_patch(delta: float) -> void:
 
 ## The gun hand flips up and the shoulders rock back, then settle.
 func _add_recoil(delta: float) -> void:
-	var r: Dictionary = BodyClips.RECOILS.get(held, BodyClips.RECOILS[&"pistol"])
+	var r: Dictionary = BodyClips.RECOILS.get(_look, BodyClips.RECOILS[&"pistol"])
 	if _shot_t >= r.length:
 		return
 	_shot_t += delta
 	var k := _kick(_shot_t, r.peak)
-	var both := WeaponSpecs.is_two_handed(held) or (aim_pose and held != &"fists")
+	var both := WeaponSpecs.is_two_handed(_look) or (aim_pose and held != &"fists")
 	for arm: Array in ARMS if both else GUN_ARM:
 		_rot[arm[0]] += Vector3(r.arm, 0, 0) * k
 		_rot[arm[1]] += Vector3(r.fore, 0, 0) * k

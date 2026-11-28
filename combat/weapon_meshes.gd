@@ -15,6 +15,7 @@ const OLIVE := Color("4a5232")
 
 ## The mesh held in the right hand for `id` (null for fists). Hand origin, barrel along -Z.
 static func held(id: StringName) -> Node3D:
+	id = WeaponSpecs.look_of(id)
 	if not id in [&"knife", &"bat", &"crowbar", &"pistol", &"sokol", &"shotgun", &"vosa", &"samopal", &"bolt_rifle", &"molotov", &"grenade"]:
 		return null
 	var root := Node3D.new()

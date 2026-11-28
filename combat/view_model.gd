@@ -92,7 +92,7 @@ func show_weapon(id: StringName) -> void:
 	_mesh = WeaponMeshes.held(id)
 	var spec := WeaponSpecs.get_spec(id)
 	_ready_pose = spec.kind != &"hitscan"
-	_support = _support_for(id, spec)
+	_support = _support_for(WeaponSpecs.look_of(id), spec)
 	_swing_s = 0.0
 	_kick = 0.0
 	if _mesh == null:
