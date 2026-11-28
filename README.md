@@ -113,6 +113,12 @@ the middle of kerbside parking, for 1.8 m wide cars), and turns round at a dead 
 
 `density` is optional: a `Callable(xz: Vector2) -> float` from 0 to 1. Only that share of the pool is out round the player, and spots are picked with that weight. The rest are parked: hidden, with physics off (`Population.is_parked`, `Car.parked`). Walk points and lanes are filed in 256 m cells (`CellIndex`), so recycling never scans the whole map.
 
+## Terrain
+
+`EstateLayout.terrain` is a `TerrainShape` or null (flat at y = 0, as before). Build one with a seed, add ridges, pads (exactly flat inside, so towns stay at their pad's height) and cuts (a river bed), then `grade(layout.roads)` once: every road gets its own level with at most 8 % grade, flat across the road and a verge, blending into the land over 12 m. `height_at(xz)` reads a 4 m grid baked per 256 m cell.
+
+With terrain, `WorldBuilder` adds `TerrainBuilder` chunks (a 4 m mesh, a 16 m one past 300 m and a height-map collider) instead of the flat lawn, and `WorldStreamer` streams them a few rows per step. Roads, pavements, markings, props, buildings, parked cars, pickups, walkers and traffic all stand at `layout.height_at`; `LaneGraph.height_at` and `WalkGraph.height_at` give the height under a graph point. The tram bed and railway stay flat, so keep them on pads.
+
 ## Buses and motorbikes
 
 `CarSpecs.BUS` is a built-in city bus and `CarSpecs.BIKE` a motorbike; both stay out of `KINDS`, so neither

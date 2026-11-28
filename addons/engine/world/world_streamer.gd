@@ -17,7 +17,8 @@ var _parent: Node3D
 var _target: Node3D
 ## Cell -> its node under _parent, complete or still filling.
 var _cells: Dictionary = {}
-## Cell -> [kind: StringName, layout index: int, or chunk: Vector2i for detail] items still to build.
+## Cell -> [kind: StringName, layout index: int, or chunk: Vector2i for detail, or a
+## TerrainBuilder.Job for terrain] items still to build.
 var _pending: Dictionary = {}
 
 
@@ -87,6 +88,8 @@ func _plan(xz: Vector2) -> void:
 		_parent.add_child(node)
 		_cells[cell] = node
 		var items: Array = []
+		if _layout.terrain != null:
+			items.append([&"terrain", TerrainBuilder.Job.new(_layout.terrain, cell)])
 		if _index.has(cell):
 			for i: int in _index[cell].blocks:
 				items.append([&"block", i])
@@ -110,6 +113,13 @@ func _build_one(xz: Vector2) -> void:
 			cell = c
 	var item: Array = _pending[cell].pop_front()
 	var node: Node3D
+	if item[0] == &"terrain":
+		var job: TerrainBuilder.Job = item[1]
+		if not job.step():
+			# Not done: a few rows more next time round.
+			_pending[cell].push_front(item)
+			return
+		node = job.node
 	match item[0]:
 		&"block": node = WorldBuilder.block_node(_layout, item[1])
 		&"building": node = WorldBuilder.building_node(_layout, item[1])

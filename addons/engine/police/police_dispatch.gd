@@ -214,7 +214,7 @@ func _spawn_unit() -> Dictionary:
 	var info: Dictionary = _lanes.lanes[best_lane]
 	var car := CarBuilder.build_police(_spawned)
 	car.name = "Police%d" % _spawned
-	car.position = Vector3(best_at.x, WorldBuilder.PARKED_DROP, best_at.y)
+	car.position = Vector3(best_at.x, _lanes.height_at(best_at) + WorldBuilder.PARKED_DROP, best_at.y)
 	car.rotation.y = atan2(-info.dir.x, -info.dir.y)
 	_cars.add_child(car)
 	var driver := PoliceDriver.attach(car, _lanes, best_lane, _player)

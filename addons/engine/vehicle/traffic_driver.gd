@@ -121,7 +121,7 @@ static func attach_bus(target: Car, graph: LaneGraph, waypoints: PackedVector2Ar
 		return null
 	var info: Dictionary = graph.lanes[round_trip[0]]
 	var at: Vector2 = info.points[0]
-	target.global_transform = Transform3D(Basis(Vector3.UP, atan2(-info.dir.x, -info.dir.y)), Vector3(at.x, WorldBuilder.PARKED_DROP, at.y))
+	target.global_transform = Transform3D(Basis(Vector3.UP, atan2(-info.dir.x, -info.dir.y)), Vector3(at.x, graph.height_at(at) + WorldBuilder.PARKED_DROP, at.y))
 	var d := attach(target, graph, round_trip[0], seed, junction_locks)
 	d.brain.set_loop(round_trip)
 	d.stops = bus_stops
@@ -378,7 +378,7 @@ func _turn_round(pos: Vector2, target: Vector2, delta: float) -> bool:
 
 func _on_lane(lane: int, point: int) -> Vector3:
 	var at: Vector2 = brain.graph.lanes[lane].points[point]
-	return Vector3(at.x, WorldBuilder.PARKED_DROP, at.y)
+	return Vector3(at.x, brain.graph.height_at(at) + WorldBuilder.PARKED_DROP, at.y)
 
 
 ## Starts an overtake once this car has sat behind a stationary, driverless car long enough.

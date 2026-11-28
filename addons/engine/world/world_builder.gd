@@ -6,6 +6,8 @@ const BOUNDARY_HEIGHT := 30.0
 const BOUNDARY_THICKNESS := 2.0
 ## Parked cars start a little above the ground and settle onto their wheels.
 const PARKED_DROP := 0.3
+## On a layout with terrain the boundary walls reach this much higher, over the hills.
+const TERRAIN_HEADROOM := 150.0
 
 
 ## The district as a node tree (Ground, Buildings, Props, Detail, Cars, Pickups, Pigeons, Boundary),
@@ -22,6 +24,10 @@ static func build(layout: EstateLayout) -> Node3D:
 	var props := _group(world, "Props")
 	for i in layout.props.size():
 		props.add_child(prop_node(layout, i))
+	if layout.terrain != null:
+		var terrain := _group(world, "Terrain")
+		for cell in WorldCells.cells_within(layout.size / 2.0, layout.size.length(), layout.size):
+			terrain.add_child(TerrainBuilder.chunk(layout.terrain, cell))
 	var detail := _group(world, "Detail")
 	var index := WorldCells.index(layout)
 	for cell: Vector2i in index:
@@ -83,6 +89,7 @@ static func cell_name(cell: Vector2i) -> String:
 static func block_node(layout: EstateLayout, i: int) -> Node3D:
 	var block := BuildingBuilder.block(layout.blocks[i])
 	block.name = "Block%d" % i
+	_lift(layout, block)
 	return block
 
 
@@ -92,13 +99,20 @@ static func building_node(layout: EstateLayout, i: int) -> Node3D:
 		spec.chimney = layout.chimney
 	var b := BuildingBuilder.building(spec)
 	b.name = "%s%d" % [b.name, i]
+	_lift(layout, b)
 	return b
 
 
 static func prop_node(layout: EstateLayout, i: int) -> Node3D:
 	var p := PropBuilder.build(layout.props[i])
 	p.name = "%s%d" % [p.name, i]
+	_lift(layout, p)
 	return p
+
+
+## Stands `node` on the ground under its origin (a no-op on a flat layout).
+static func _lift(layout: EstateLayout, node: Node3D) -> void:
+	node.position.y += layout.height_at(Vector2(node.position.x, node.position.z))
 
 
 static func detail_node(layout: EstateLayout, chunk: Vector2i) -> Node3D:
@@ -129,25 +143,26 @@ static func _add_dynamic(world: Node3D, layout: EstateLayout) -> void:
 		var spot: Dictionary = layout.parked[i]
 		var car := CarBuilder.build(spot.kind, spot.seed)
 		car.name = "Car%d" % i
-		car.position = Vector3(spot.pos.x, PARKED_DROP, spot.pos.y)
+		car.position = Vector3(spot.pos.x, layout.height_at(spot.pos) + PARKED_DROP, spot.pos.y)
 		car.rotation.y = spot.rot
 		cars.add_child(car)
 	var pickups := _group(world, "Pickups")
 	for spec: Dictionary in layout.pickups:
-		pickups.add_child(PickupBuilder.build(spec))
+		var pickup := PickupBuilder.build(spec)
+		_lift(layout, pickup)
+		pickups.add_child(pickup)
 	var pigeons := Pigeons.new()
 	pigeons.setup(layout)
 	world.add_child(pigeons)
-	world.add_child(_boundary(layout.size))
+	world.add_child(_boundary(layout.size, BOUNDARY_HEIGHT + (0.0 if layout.terrain == null else TERRAIN_HEADROOM)))
 
 
-static func _boundary(size: Vector2) -> StaticBody3D:
+static func _boundary(size: Vector2, h: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "Boundary"
 	body.collision_layer = Layers.WORLD
 	body.collision_mask = 0
 	var t := BOUNDARY_THICKNESS
-	var h := BOUNDARY_HEIGHT
 	MeshKit.add_box_shape(body, Vector3(t, h, size.y), Vector3(-t / 2.0, -1, size.y / 2.0))
 	MeshKit.add_box_shape(body, Vector3(t, h, size.y), Vector3(size.x + t / 2.0, -1, size.y / 2.0))
 	MeshKit.add_box_shape(body, Vector3(size.x, h, t), Vector3(size.x / 2.0, -1, -t / 2.0))
