@@ -43,6 +43,7 @@ static func build(layout: EstateLayout) -> Node3D:
 		_tram(ground, layout.tram_track)
 	for i in layout.rails.size():
 		_railway(ground, "Railway%d" % i, layout.rails[i])
+	ground.add_child(RoadMarkings.build(layout))
 	return ground
 
 

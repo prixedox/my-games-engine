@@ -12,7 +12,7 @@ const KINDS: Array[StringName] = [
 	&"town_facade", &"town_facade_lit", &"town_plinth", &"roof_tiles", &"town_signs",
 	&"corrugated", &"chain_link",
 	&"modern_facade", &"modern_signs", &"door_numbers",
-	&"corrugated_wall", &"render_grime", &"block_wall",
+	&"corrugated_wall", &"render_grime", &"block_wall", &"road_paint",
 ]
 ## Old-town facade tile: 2 bays x 2 floors of TOWN_CELL px, one tall window per cell.
 ## Seeds pick the style: 0 baroque, 1 Art Nouveau, 2 plain classicist.
@@ -121,6 +121,7 @@ static func make(kind: StringName, seed: int) -> Image:
 		&"corrugated_wall": img = _corrugated(rng, WALL_TEX_HEIGHT)
 		&"render_grime": img = _render_grime(rng)
 		&"block_wall": img = _block_wall(rng)
+		&"road_paint": img = _road_paint(rng)
 		&"chain_link": img = _chain_link()
 		&"modern_facade": img = _modern_facade(rng)
 		&"modern_signs": img = _modern_signs()
@@ -837,6 +838,21 @@ static func _corrugated(rng: RandomNumberGenerator, height: int) -> Image:
 	for x in size:
 		for y in range(height - rng.randi_range(4, 14), height):
 			img.set_pixel(x, y, img.get_pixel(x, y).darkened(0.25))
+	return img
+
+
+## Off-white road paint, 2 m along a line per tile: the alpha wears through in patches and pits
+## (an alpha-scissor cut), and tyres have greyed it.
+static func _road_paint(rng: RandomNumberGenerator) -> Image:
+	var size := 64
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var noise := _value_noise(rng, size, 6)
+	for y in size:
+		for x in size:
+			var n := noise[y * size + x]
+			var v := 0.82 + (n - 0.5) * 0.12 + rng.randf_range(-0.04, 0.04)
+			var worn := n < 0.12 or rng.randf() < 0.02
+			img.set_pixel(x, y, Color(v, v, v * 0.97, 0.0 if worn else 1.0))
 	return img
 
 
