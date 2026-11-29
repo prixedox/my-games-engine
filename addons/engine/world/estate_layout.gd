@@ -27,6 +27,12 @@ const DECAL_KINDS: Array[StringName] = [&"litter", &"puddle", &"oil", &"crack", 
 ## What a road or a paved area is surfaced with; roads without `surface` are asphalt.
 const SURFACES: Array[StringName] = [&"asphalt", &"cobble", &"concrete", &"gravel"]
 const VERGES: Array[StringName] = [&"pavement", &"grass"]
+## What a field grows; the terrain under it takes the crop's colour.
+const CROPS: Array[StringName] = [&"wheat", &"ploughed", &"meadow", &"rapeseed"]
+## What a hedgerow is: a clipped hedge, or a line of poplars.
+const HEDGE_KINDS: Array[StringName] = [&"hedge", &"poplars"]
+## Most trees per 100 m² a forest may ask for: denser, the crowns merge into one mass anyway.
+const MAX_FOREST_DENSITY := 4.0
 
 var size := Vector2(400, 400)
 ## {rect: Rect2, floors: int, entrances: int, seed: int}
@@ -55,6 +61,16 @@ var tram_track: Dictionary = {}
 var rails: Array[Dictionary] = []
 ## Flush paved ground people walk on (squares, yards): {rect: Rect2, surface: StringName}.
 var areas: Array[Dictionary] = []
+## Woods on open ground: {rect: Rect2, density: float (trees per 100 m², up to MAX_FOREST_DENSITY),
+## seed: int}. The seed sets the mix of broadleaf trees and spruces; no tree grows on a road,
+## building, path or other hard ground.
+var forests: Array[Dictionary] = []
+## Farmland: {rect: Rect2, crop: StringName (one of CROPS)}. Fields colour the terrain, so a layout
+## with fields needs one.
+var fields: Array[Dictionary] = []
+## Field edges and roadside alleys: {points: PackedVector2Array (at least two), kind: StringName
+## (one of HEDGE_KINDS)}. Gaps open where a line crosses a road or other hard ground.
+var hedges: Array[Dictionary] = []
 ## Named spots the story needs: StringName -> {pos: Vector3, facing: float}, `facing`
 ## being the yaw a person standing there looks along (0 looks towards -Z).
 var places: Dictionary = {}
@@ -181,6 +197,9 @@ func validate() -> String:
 			return "area %d has unknown surface '%s', expected one of %s" % [i, areas[i].surface, SURFACES]
 		if not Rect2(Vector2.ZERO, size).encloses(areas[i].rect):
 			return "area %d %s reaches off the estate" % [i, areas[i].rect]
+	var countryside := _validate_countryside()
+	if countryside != "":
+		return countryside
 	for name: StringName in places:
 		var at: Vector3 = places[name].pos
 		if not is_walkable(Vector2(at.x, at.z)):
@@ -188,6 +207,33 @@ func validate() -> String:
 	var spawn_2d := Vector2(spawn.x, spawn.z)
 	if not is_point_free(spawn_2d, 0.5):
 		return "spawn %s is blocked by a building, road or parking lot, or is outside the estate" % spawn
+	return ""
+
+
+func _validate_countryside() -> String:
+	var estate := Rect2(Vector2.ZERO, size)
+	for i in forests.size():
+		var f: Dictionary = forests[i]
+		if not estate.encloses(f.rect):
+			return "forest %d %s reaches off the estate" % [i, f.rect]
+		if f.density <= 0.0 or f.density > MAX_FOREST_DENSITY:
+			return "forest %d has density %.2f, expected more than 0 and at most %.1f trees per 100 m²" % [i, f.density, MAX_FOREST_DENSITY]
+	if not fields.is_empty() and terrain == null:
+		return "the layout has fields but no terrain: fields colour the terrain, so give it a TerrainShape"
+	for i in fields.size():
+		if not fields[i].crop in CROPS:
+			return "field %d has unknown crop '%s', expected one of %s" % [i, fields[i].crop, CROPS]
+		if not estate.encloses(fields[i].rect):
+			return "field %d %s reaches off the estate" % [i, fields[i].rect]
+	for i in hedges.size():
+		var h: Dictionary = hedges[i]
+		if not h.kind in HEDGE_KINDS:
+			return "hedge %d has unknown kind '%s', expected one of %s" % [i, h.kind, HEDGE_KINDS]
+		if h.points.size() < 2:
+			return "hedge %d has %d points, expected at least 2" % [i, h.points.size()]
+		for p: Vector2 in h.points:
+			if not estate.has_point(p):
+				return "hedge %d point %s is off the estate" % [i, p]
 	return ""
 
 

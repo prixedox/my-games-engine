@@ -2,7 +2,7 @@ class_name TerrainBuilder
 extends RefCounted
 ## The ground of one WorldCells cell from a TerrainShape: a mesh at the shape's grid, a coarser one
 ## for the distance, and a height-map collider. Colour follows slope and height: grass on the
-## gentle ground, soil where it steepens, rock on the steepest.
+## gentle ground, soil where it steepens, rock on the steepest; a field's crop paints over that.
 
 ## Past this the coarse mesh stands in for the fine one.
 const LOD_RANGE := 300.0
@@ -14,8 +14,36 @@ const ROCK := Color(0.62, 0.6, 0.58)
 ## Slopes (rise over run) where soil starts showing, and where rock takes over.
 const SOIL_SLOPE := 0.35
 const ROCK_SLOPE := 0.8
+## Each crop's colour. Alpha 0 replaces the grass texture with the colour (keeping the texture's
+## grain and adding furrows); alpha 1 tints the grass, for a meadow.
+const CROP_COLOURS := {
+	&"wheat": Color(0.8, 0.68, 0.36, 0.0),
+	&"ploughed": Color(0.4, 0.3, 0.22, 0.0),
+	&"rapeseed": Color(0.9, 0.8, 0.16, 0.0),
+	&"meadow": Color(0.95, 1.0, 0.72, 1.0),
+}
+## Metres between a field's furrows, which run along X.
+const FURROW := 0.8
 
-static var _material: StandardMaterial3D
+static var _material: ShaderMaterial
+
+const _SHADER := "shader_type spatial;
+uniform sampler2D grass : source_color, filter_linear_mipmap, repeat_enable;
+uniform float grass_brightness = 0.35;
+uniform float furrow_per_uv = 5.0;
+void fragment() {
+	vec3 tex = texture(grass, UV).rgb;
+	// Vertex colours are written in sRGB.
+	vec3 tint = pow(COLOR.rgb, vec3(2.2));
+	float grain = dot(tex, vec3(0.3, 0.59, 0.11)) / grass_brightness;
+	float rows = UV.y * furrow_per_uv;
+	// Furrows fade out where they shrink below a pixel, before they shimmer.
+	float furrow = (0.5 + 0.5 * sin(rows * 6.2832)) * clamp(1.5 - fwidth(rows) * 3.0, 0.0, 1.0);
+	vec3 field = tint * mix(1.0, grain, 0.5) * (1.0 - 0.2 * furrow);
+	ALBEDO = mix(field, tex * tint, COLOR.a);
+	ROUGHNESS = 0.9;
+}
+"
 
 
 ## Grid rows baked or meshed per Job.step: a few ms each, inside a streamer's frame budget.
@@ -23,8 +51,9 @@ const ROWS_PER_STEP := 8
 
 
 ## A Node3D named "Terrain_x_y" at the cell's origin holding the two meshes and the collider.
-static func chunk(shape: TerrainShape, cell: Vector2i) -> Node3D:
-	var job := Job.new(shape, cell)
+## `fields` are the layout's (EstateLayout.fields); those over the cell colour it.
+static func chunk(shape: TerrainShape, cell: Vector2i, fields: Array[Dictionary] = []) -> Node3D:
+	var job := Job.new(shape, cell, fields)
 	while not job.step():
 		pass
 	return job.node
@@ -39,10 +68,16 @@ class Job:
 	var _n := roundi(WorldCells.SIZE / TerrainShape.GRID)
 	var _arrays := {}
 	var _row := 0
+	## [Rect2 in cell-local metres, colour] of each field over the cell.
+	var _crops: Array = []
 
-	func _init(shape: TerrainShape, cell: Vector2i) -> void:
+	func _init(shape: TerrainShape, cell: Vector2i, fields: Array[Dictionary] = []) -> void:
 		_shape = shape
 		_cell = cell
+		var rect := WorldCells.cell_rect(cell)
+		for f: Dictionary in fields:
+			if rect.grow(TerrainShape.GRID).intersects(f.rect):
+				_crops.append([Rect2(f.rect.position - rect.position, f.rect.size), CROP_COLOURS[f.crop]])
 
 	func step() -> bool:
 		if not _shape.bake_rows(_cell, ROWS_PER_STEP):
@@ -50,7 +85,7 @@ class Job:
 		var tile := _shape.tile(_cell)
 		if _row <= _n:
 			var end := mini(_row + ROWS_PER_STEP, _n + 1)
-			TerrainBuilder._rows_into(_arrays, tile, _n, 1, _row, end)
+			TerrainBuilder._rows_into(_arrays, tile, _n, 1, _row, end, _crops)
 			_row = end
 			return false
 		node = Node3D.new()
@@ -62,7 +97,7 @@ class Job:
 		near.visibility_range_end = LOD_RANGE
 		node.add_child(near)
 		var coarse := {}
-		TerrainBuilder._rows_into(coarse, tile, _n, LOD_STEP, 0, _n / LOD_STEP + 1)
+		TerrainBuilder._rows_into(coarse, tile, _n, LOD_STEP, 0, _n / LOD_STEP + 1, _crops)
 		var far := MeshInstance3D.new()
 		far.name = "Far"
 		far.mesh = TerrainBuilder._commit(coarse, _n / LOD_STEP + 1)
@@ -73,16 +108,31 @@ class Job:
 		return true
 
 
-static func material() -> StandardMaterial3D:
+static func material() -> ShaderMaterial:
 	if _material == null:
-		_material = TexCache.material(&"grass", 0).duplicate()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
+		var shader := Shader.new()
+		shader.code = _SHADER
+		_material = ShaderMaterial.new()
+		_material.shader = shader
+		var grass := TexCache.texture(&"grass", 0)
+		_material.set_shader_parameter(&"grass", grass)
+		_material.set_shader_parameter(&"grass_brightness", _brightness(grass.get_image()))
+		_material.set_shader_parameter(&"furrow_per_uv", 4.0 / FURROW)
 	return _material
 
 
-## Appends grid rows [from, to) of every `step`-th post to `arrays` (vertices, normals, colours, uvs).
-static func _rows_into(arrays: Dictionary, tile: PackedFloat32Array, n: int, step: int, from: int, to: int) -> void:
+## The mean brightness of `img`, in linear light as the shader samples it.
+static func _brightness(img: Image) -> float:
+	var one := img.duplicate() as Image
+	one.convert(Image.FORMAT_RGB8)
+	one.resize(1, 1, Image.INTERPOLATE_BILINEAR)
+	var c := one.get_pixel(0, 0).srgb_to_linear()
+	return c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+
+
+## Appends grid rows [from, to) of every `step`-th post to `arrays` (vertices, normals, colours, uvs),
+## posts inside one of `crops` ([local rect, colour]) taking its colour.
+static func _rows_into(arrays: Dictionary, tile: PackedFloat32Array, n: int, step: int, from: int, to: int, crops: Array) -> void:
 	if arrays.is_empty():
 		arrays.merge({verts = PackedVector3Array(), normals = PackedVector3Array(), colours = PackedColorArray(), uvs = PackedVector2Array()})
 	var verts: PackedVector3Array = arrays.verts
@@ -104,9 +154,14 @@ static func _rows_into(arrays: Dictionary, tile: PackedFloat32Array, n: int, ste
 			var dx := (tile[pz * row + x1] - tile[pz * row + x0]) / ((x1 - x0) * TerrainShape.GRID)
 			var dz := (tile[z1 * row + px] - tile[z0 * row + px]) / ((z1 - z0) * TerrainShape.GRID)
 			var slope := sqrt(dx * dx + dz * dz)
-			verts.append(Vector3(px * TerrainShape.GRID, h, pz * TerrainShape.GRID))
+			var local := Vector2(px, pz) * TerrainShape.GRID
+			verts.append(Vector3(local.x, h, local.y))
 			normals.append(Vector3(-dx, 1.0, -dz).normalized())
-			colours.append(GRASS.lerp(SOIL, smoothstep(SOIL_SLOPE * 0.7, SOIL_SLOPE, slope)).lerp(ROCK, smoothstep(ROCK_SLOPE * 0.8, ROCK_SLOPE, slope)))
+			var colour := GRASS.lerp(SOIL, smoothstep(SOIL_SLOPE * 0.7, SOIL_SLOPE, slope)).lerp(ROCK, smoothstep(ROCK_SLOPE * 0.8, ROCK_SLOPE, slope))
+			for crop: Array in crops:
+				if (crop[0] as Rect2).has_point(local):
+					colour = crop[1]
+			colours.append(colour)
 			uvs.append(Vector2(px, pz) * TerrainShape.GRID / 4.0)
 	arrays.verts = verts
 	arrays.normals = normals

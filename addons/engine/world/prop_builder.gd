@@ -230,7 +230,7 @@ static func _tree(body: StaticBody3D, seed: int) -> void:
 	var centre := Vector3(rng.randf_range(-0.3, 0.3), trunk + half_height, rng.randf_range(-0.3, 0.3))
 	var wood := SurfaceTool.new()
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_limb(wood, Vector3.ZERO, centre + Vector3(0, half_height * 0.6, 0), TRUNK_RADIUS, 0.06)
+	limb(wood, Vector3.ZERO, centre + Vector3(0, half_height * 0.6, 0), TRUNK_RADIUS, 0.06)
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in CROWN_CLUSTERS:
@@ -242,14 +242,14 @@ static func _tree(body: StaticBody3D, seed: int) -> void:
 		var at := centre + Vector3(dir.x * radius, dir.y * half_height, dir.z * radius) * rng.randf_range(0.55, 0.75)
 		at.y = maxf(at.y, trunk + half * 0.6)
 		if at.y < centre.y:
-			_limb(wood, Vector3(0, trunk * rng.randf_range(0.85, 1.0), 0), at, 0.08, 0.03)
-		_cards(leaves, at, half, rng.randf() * PI, dir.normalized().lerp(Vector3.UP, 0.3).normalized(), trunk, centre.y + half_height + 1.3)
+			limb(wood, Vector3(0, trunk * rng.randf_range(0.85, 1.0), 0), at, 0.08, 0.03)
+		leaf_cards(leaves, at, half, rng.randf() * PI, dir.normalized().lerp(Vector3.UP, 0.3).normalized(), trunk, centre.y + half_height + 1.3)
 	wood.generate_normals()
 	var trunk_mesh := wood.commit()
-	trunk_mesh.surface_set_material(0, _bark())
+	trunk_mesh.surface_set_material(0, bark())
 	MeshKit.add_mesh(body, "Trunk", trunk_mesh, Vector3.ZERO)
 	var crown := leaves.commit()
-	crown.surface_set_material(0, _leaf_material(seed % 3))
+	crown.surface_set_material(0, leaf_material(seed % 3))
 	MeshKit.add_mesh(body, "Crown", crown, Vector3.ZERO)
 	var shape := CollisionShape3D.new()
 	var c := CylinderShape3D.new()
@@ -261,7 +261,7 @@ static func _tree(body: StaticBody3D, seed: int) -> void:
 
 
 ## A tapered six-sided tube from `a` to `b`, UVs in metres.
-static func _limb(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float) -> void:
+static func limb(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float) -> void:
 	var axis := (b - a).normalized()
 	var side := axis.cross(Vector3.FORWARD if absf(axis.y) > 0.9 else Vector3.UP).normalized()
 	var length := a.distance_to(b)
@@ -280,7 +280,7 @@ static func _limb(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float)
 ## Three cards crossed through `at`: two upright, one lying flat. They share
 ## `normal`, pointing out of the crown, so the crown shades as one rounded mass
 ## and the seams where the cards cross don't show.
-static func _cards(st: SurfaceTool, at: Vector3, half: float, yaw: float, normal: Vector3, low: float, high: float) -> void:
+static func leaf_cards(st: SurfaceTool, at: Vector3, half: float, yaw: float, normal: Vector3, low: float, high: float, tint := Color.WHITE) -> void:
 	var planes := [
 		[Vector3.RIGHT.rotated(Vector3.UP, yaw), Vector3.UP],
 		[Vector3.BACK.rotated(Vector3.UP, yaw), Vector3.UP],
@@ -295,7 +295,7 @@ static func _cards(st: SurfaceTool, at: Vector3, half: float, yaw: float, normal
 			var p: Vector3 = corners[k]
 			# Darker low in the crown, where the leaves shade each other.
 			var shade := lerpf(0.65, 1.0, clampf((p.y - low) / (high - low), 0.0, 1.0))
-			st.set_color(Color(shade, shade, shade))
+			st.set_color(Color(shade, shade, shade) * tint)
 			st.set_normal(normal)
 			st.set_uv(uvs[k])
 			st.add_vertex(p)
@@ -306,13 +306,13 @@ static var _bark_material: ShaderMaterial
 
 
 ## Leaf cards swaying in the wind; one material per leaf texture, shared by every tree.
-static func _leaf_material(variant: int) -> ShaderMaterial:
+static func leaf_material(variant: int) -> ShaderMaterial:
 	if not _leaf_cache.has(variant):
 		_leaf_cache[variant] = Wind.leaf_material(TexCache.texture(&"leaves", variant))
 	return _leaf_cache[variant]
 
 
-static func _bark() -> ShaderMaterial:
+static func bark() -> ShaderMaterial:
 	if _bark_material == null:
 		_bark_material = Wind.bark_material(TexCache.texture(&"bark", 0))
 	return _bark_material

@@ -119,6 +119,22 @@ the middle of kerbside parking, for 1.8 m wide cars), and turns round at a dead 
 
 With terrain, `WorldBuilder` adds `TerrainBuilder` chunks (a 4 m mesh, a 16 m one past 300 m and a height-map collider) instead of the flat lawn, and `WorldStreamer` streams them a few rows per step. Roads, pavements, markings, props, buildings, parked cars, pickups, walkers and traffic all stand at `layout.height_at`; `LaneGraph.height_at` and `WalkGraph.height_at` give the height under a graph point. The tram bed and railway stay flat, so keep them on pads.
 
+## Countryside
+
+Three layout lists dress the land between towns:
+- `forests`: `{rect, density, seed}`. Density is trees per 100 m², at most 4. The seed sets the mix of broadleaf trees and spruces.
+- `fields`: `{rect, crop}`. The crop is one of `&"wheat"`, `&"ploughed"`, `&"rapeseed"` or `&"meadow"`. Fields colour the terrain, so a layout with fields needs a `TerrainShape`.
+- `hedges`: `{points, kind}`. The kind is `&"hedge"` for a clipped hedge, or `&"poplars"` for a roadside or field-edge line of poplars.
+
+`validate` checks that they lie on the estate. Nothing grows on hard ground (roads, paths, lots, areas, footprints) or against a street tree; a hedge opens where it crosses a road.
+
+`Countryside` builds them in 64 m chunks, indexed and streamed with their cell like ground detail. Each chunk holds a MultiMesh per kind:
+- textured trees within 150 m;
+- a plain low-poly crown from 150 to 600 m;
+- nothing beyond 600 m.
+
+Each trunk is a cylinder collider and each hedge piece a box collider, so cars crash into them. A full cell of wood at density 1, with a hedge and a line of poplars, costs 96 surfaces and about 60 k triangles, counting near and far instances.
+
 ## Buses and motorbikes
 
 `CarSpecs.BUS` is a built-in city bus and `CarSpecs.BIKE` a motorbike; both stay out of `KINDS`, so neither
