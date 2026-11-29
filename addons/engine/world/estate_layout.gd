@@ -37,7 +37,7 @@ const MAX_FOREST_DENSITY := 4.0
 var size := Vector2(400, 400)
 ## {rect: Rect2, floors: int, entrances: int, seed: int}
 var blocks: Array[Dictionary] = []
-## {kind: StringName, rect: Rect2, height: float, seed: int}; ModernBuilder.KINDS take its spec instead.
+## {kind: StringName, rect: Rect2, height: float, seed: int}; ModernBuilder.KINDS and StadiumBuilder.KINDS take their spec instead.
 var buildings: Array[Dictionary] = []
 ## {from: Vector2, to: Vector2, width: float, surface: StringName (optional, one of
 ## SURFACES), verge: StringName (optional, one of VERGES: &"grass" drops the pavements and kerbs,
@@ -168,6 +168,10 @@ func validate() -> String:
 	for i in buildings.size():
 		if buildings[i].kind in ModernBuilder.KINDS:
 			var err := ModernBuilder.check(buildings[i])
+			if err != "":
+				return "building %d: %s" % [i, err]
+		if buildings[i].kind in StadiumBuilder.KINDS:
+			var err := StadiumBuilder.check(buildings[i])
 			if err != "":
 				return "building %d: %s" % [i, err]
 	for i in feet.size():

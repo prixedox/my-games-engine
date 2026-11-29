@@ -195,3 +195,18 @@ props, pickups and places can go inside them; pave a courtyard with an `areas` e
 Street props for it: `modern_lamp` (lit at night like `lamp`) and `bus_stop` (a glass shelter with its sign);
 the estate's `bench` and `bin` fit a modern street too. For docks, `shipping_container` (a 40 ft box in five
 colours by seed; an optional `tiers` of 1 to 4 stacks it).
+
+## Football ground
+
+`EstateLayout.buildings` takes `{kind = &"stadium", rect, front, seed}`: a 1980s works ground for about 5,000. `front` is the street side; the gate is in the middle of it. The rect is at least 120 × 90 m, measured along the front and then back from it, and 140 × 100 m fits a full 105 × 68 m pitch.
+
+`StadiumBuilder` builds:
+- the grass pitch with its markings and goals, inside a 1 m wall that has a gap opposite the gate;
+- a covered, seated main stand on the back long side, in the club colour picked by `seed`;
+- open concrete terraces with crush barriers on the other three sides;
+- four 30 m floodlight masts, which glow at night;
+- a brick outer wall, with ticket huts either side of the gate.
+
+People walk in through the gate, round the walkway behind the pitch wall, up the terraces (a slope collider follows the steps) and onto the pitch. Walkers stay on the street outside: the ground counts as a solid footprint. `StadiumBuilder.plan_of(size)` gives the pitch, the terraces and the stand in the ground's own frame, so a game can place a crowd or a match.
+
+The ground stands on one height, so put it on a pad. It costs 8 surfaces and about 1.6 k triangles. It stays drawn to 600 m, so the masts mark it from across town.
