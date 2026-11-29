@@ -94,6 +94,12 @@ func go_light() -> void:
 
 func go_full() -> void:
 	_light = false
+	_body.visible = true
+
+
+## Draws the body or not; the person walks on either way. Population hides gliders out of view.
+func show_body(shown: bool) -> void:
+	_body.visible = shown
 
 
 func is_light() -> bool:
@@ -144,7 +150,7 @@ static func tough_for(seed: int) -> bool:
 func take_damage(amount: float, from: Node3D) -> void:
 	if _dead:
 		return
-	_light = false
+	go_full()
 	health.damage(amount)
 	if crime_log and from is Player:
 		crime_log.report(Wanted.Crime.MURDER if health.is_dead() else Wanted.Crime.ASSAULT, global_position)
@@ -252,7 +258,7 @@ func _physics_process(delta: float) -> void:
 	brain.tick(delta)
 	if _light:
 		if is_down() or is_fighting() or brain.is_fleeing():
-			_light = false
+			go_full()
 		else:
 			_glide(delta)
 			return
