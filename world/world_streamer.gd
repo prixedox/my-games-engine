@@ -18,7 +18,7 @@ var _parent: Node3D
 var _targets: Array[Node3D] = []
 ## Cell -> its node under _parent, complete or still filling.
 var _cells: Dictionary = {}
-## Cell -> [kind: StringName, layout index: int, or chunk: Vector2i for detail, or a
+## Cell -> [kind: StringName, layout index: int, or chunk: Vector2i for detail and countryside, or a
 ## TerrainBuilder.Job for terrain] items still to build.
 var _pending: Dictionary = {}
 
@@ -123,7 +123,7 @@ func _plan(spots: PackedVector2Array) -> void:
 		_cells[cell] = node
 		var items: Array = []
 		if _layout.terrain != null:
-			items.append([&"terrain", TerrainBuilder.Job.new(_layout.terrain, cell)])
+			items.append([&"terrain", TerrainBuilder.Job.new(_layout.terrain, cell, _layout.fields)])
 		if _index.has(cell):
 			for i: int in _index[cell].blocks:
 				items.append([&"block", i])
@@ -133,6 +133,8 @@ func _plan(spots: PackedVector2Array) -> void:
 				items.append([&"prop", i])
 			for chunk: Vector2i in _index[cell].detail:
 				items.append([&"detail", chunk])
+			for chunk: Vector2i in _index[cell].countryside:
+				items.append([&"countryside", chunk])
 		if items.is_empty():
 			cell_loaded.emit(cell)
 		else:
@@ -159,6 +161,7 @@ func _build_one(spots: PackedVector2Array) -> void:
 		&"building": node = WorldBuilder.building_node(_layout, item[1])
 		&"prop": node = WorldBuilder.prop_node(_layout, item[1])
 		&"detail": node = WorldBuilder.detail_node(_layout, item[1])
+		&"countryside": node = Countryside.build(_layout, item[1])
 	_cells[cell].add_child(node)
 	if _pending[cell].is_empty():
 		_pending.erase(cell)

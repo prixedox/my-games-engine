@@ -10,7 +10,7 @@ const PARKED_DROP := 0.3
 const TERRAIN_HEADROOM := 150.0
 
 
-## The district as a node tree (Ground, Buildings, Props, Detail, Cars, Pickups, Pigeons, Boundary),
+## The district as a node tree (Ground, Buildings, Props, Terrain, Detail, Countryside, Cars, Pickups, Pigeons, Boundary),
 ## or null after a push_error when the layout does not validate.
 static func build(layout: EstateLayout) -> Node3D:
 	var world := _base(layout)
@@ -27,12 +27,16 @@ static func build(layout: EstateLayout) -> Node3D:
 	if layout.terrain != null:
 		var terrain := _group(world, "Terrain")
 		for cell in WorldCells.cells_within(layout.size / 2.0, layout.size.length(), layout.size):
-			terrain.add_child(TerrainBuilder.chunk(layout.terrain, cell))
+			terrain.add_child(TerrainBuilder.chunk(layout.terrain, cell, layout.fields))
 	var detail := _group(world, "Detail")
 	var index := WorldCells.index(layout)
 	for cell: Vector2i in index:
 		for chunk: Vector2i in index[cell].detail:
 			detail.add_child(detail_node(layout, chunk))
+	var countryside := _group(world, "Countryside")
+	for cell: Vector2i in index:
+		for chunk: Vector2i in index[cell].countryside:
+			countryside.add_child(Countryside.build(layout, chunk))
 	_add_dynamic(world, layout)
 	return world
 
@@ -58,13 +62,15 @@ static func build_streamed(layout: EstateLayout) -> Node3D:
 			IndustryBuilder.mesh_for(b)
 		elif b.kind in ModernBuilder.KINDS:
 			ModernBuilder.mesh_for(b)
+	if not (layout.forests.is_empty() and layout.hedges.is_empty()):
+		Countryside.prepare()
 	_add_dynamic(world, layout)
 	_group(world, "Cells")
 	return world
 
 
 ## The blocks, buildings and props anchored in `cell`, named by their layout index,
-## and the cell's ground detail chunks.
+## and the cell's ground detail and countryside chunks.
 ## `index` is WorldCells.index(layout).
 static func build_cell(layout: EstateLayout, cell: Vector2i, index: Dictionary) -> Node3D:
 	var node := Node3D.new()
@@ -79,6 +85,8 @@ static func build_cell(layout: EstateLayout, cell: Vector2i, index: Dictionary) 
 		node.add_child(prop_node(layout, i))
 	for chunk: Vector2i in index[cell].detail:
 		node.add_child(detail_node(layout, chunk))
+	for chunk: Vector2i in index[cell].countryside:
+		node.add_child(Countryside.build(layout, chunk))
 	return node
 
 

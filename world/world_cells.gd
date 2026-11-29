@@ -34,12 +34,14 @@ static func cells_within(xz: Vector2, radius: float, layout_size: Vector2) -> Ar
 
 ## Cell -> {blocks, buildings, props: Array[int]} of layout indices, by anchor:
 ## a rect's centre for blocks and buildings, `pos` for props; plus `detail`, the
-## GroundDetail chunks of every cell the layout covers.
+## GroundDetail chunks of every cell the layout covers, and `countryside`, its Countryside chunks
+## that hold trees or hedges.
 static func index(layout: EstateLayout) -> Dictionary:
 	var out := {}
 	for y in ceili(layout.size.y / SIZE):
 		for x in ceili(layout.size.x / SIZE):
 			_entry(out, Vector2i(x, y)).detail = GroundDetail.chunks_in(layout, Vector2i(x, y))
+			_entry(out, Vector2i(x, y)).countryside = Countryside.chunks_in(layout, Vector2i(x, y))
 	for i in layout.blocks.size():
 		_entry(out, cell_of(layout.blocks[i].rect.get_center())).blocks.append(i)
 	for i in layout.buildings.size():
@@ -51,5 +53,5 @@ static func index(layout: EstateLayout) -> Dictionary:
 
 static func _entry(index: Dictionary, cell: Vector2i) -> Dictionary:
 	if not index.has(cell):
-		index[cell] = {blocks = [] as Array[int], buildings = [] as Array[int], props = [] as Array[int], detail = [] as Array[Vector2i]}
+		index[cell] = {blocks = [] as Array[int], buildings = [] as Array[int], props = [] as Array[int], detail = [] as Array[Vector2i], countryside = [] as Array[Vector2i]}
 	return index[cell]

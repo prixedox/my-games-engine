@@ -168,6 +168,14 @@ static func _chunks_touching(r: Rect2) -> Array[Vector2i]:
 	return out
 
 
+## True where `at` lies at least `clearance` (at most EDGE_BAND + RING_RADIUS) from everything
+## hard and from every tree and lamp foot: open ground a tree or hedge may grow on.
+static func is_open(layout: EstateLayout, at: Vector2, clearance: float) -> bool:
+	assert(clearance <= EDGE_BAND + RING_RADIUS, "chunks only know the rects within EDGE_BAND + RING_RADIUS")
+	var entry := _chunk_entry(layout, chunk_of(at))
+	return _edge_distance(at, entry.rects, entry.poles) >= clearance
+
+
 ## Metres from `at` to the nearest rect or pole foot; negative inside one.
 static func _edge_distance(at: Vector2, rects: Array, poles: Array[Vector2]) -> float:
 	var best := INF
