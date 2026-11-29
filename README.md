@@ -111,13 +111,13 @@ the middle of kerbside parking, for 1.8 m wide cars), and turns round at a dead 
 
 `Population.spawn(..., pedestrians, traffic_count, density)` keeps a fixed pool round the player. It starts round `layout.spawn`. Every `RECYCLE_EVERY_S` (0.25 s) it moves up to `RECYCLE_WALKERS` far walkers and `RECYCLE_CARS` far cars behind the camera. Call `refill_around(xz)` after a teleport to pull the whole pool there at once.
 
-`density` is optional: a `Callable(xz: Vector2) -> float` from 0 to 1. Only that share of the pool is out round the player, and spots are picked with that weight. The rest are parked: hidden, with physics off (`Population.is_parked`, `Car.parked`). Walk points and lanes are filed in 256 m cells (`CellIndex`), so recycling never scans the whole map.
+`density` is optional: a `Callable(xz: Vector2) -> float` from 0 to 1. Only that share of the pool is out round the player, and spots are picked with that weight. The rest are parked: hidden, with physics off (`Population.is_parked`, `Car.parked`). Walkers are placed anywhere along walk edges, and spots past `NEAR_WEIGHT` (30 m) are taken in proportion to 1/distance, so a refill crowds the streets round the player instead of spreading thin over the ring. Walk points and lanes are filed in 256 m cells (`CellIndex`), so recycling never scans the whole map.
 
 Actor LOD keeps a big pool cheap, so physics is spent only near the player.
 
 Walkers:
 - Beyond 50 m a walker goes light (`Pedestrian.go_light`). It glides along its walk edge at strolling pace, at the walk graph's height, with no `move_and_slide`, collision probes or waiting for others.
-- Beyond 120 m a light walker is not posed at all.
+- Beyond 120 m, or out of the camera's view, a light walker is not posed at all. Out of view it isn't drawn either.
 - It goes back to full physics within 45 m if it overlaps nobody, and within 30 m regardless.
 - It also goes back the moment it is hurt, scared, fighting or knocked down.
 

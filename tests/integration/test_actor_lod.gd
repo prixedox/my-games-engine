@@ -5,13 +5,13 @@ extends GutTest
 const LINES: Array[float] = [50.0, 200.0, 350.0, 500.0]
 
 
-func _town(player: Node3D, walkers := 80, cars := 30) -> Population:
+func _town(player: Node3D, walkers := 80, cars := 30, spawn := Vector3(270, 0, 270)) -> Population:
 	var l := EstateLayout.new()
 	l.size = Vector2(560, 560)
 	for v in LINES:
 		l.roads.append({from = Vector2(0, v), to = Vector2(560, v), width = 10.0})
 		l.roads.append({from = Vector2(v, 0), to = Vector2(v, 560), width = 10.0})
-	l.spawn = Vector3(270, 0, 270)
+	l.spawn = spawn
 	var world := WorldBuilder.build(l)
 	add_child_autofree(world)
 	var pop := Population.spawn(l, WalkGraph.from_layout(l), LaneGraph.from_layout(l), 11, world.get_node("Cars"), player, null, walkers, cars)
@@ -153,3 +153,73 @@ func test_a_light_car_taken_over_or_carjacked_is_the_physics_again() -> void:
 	var jacked: Car = light[1]
 	jacked.get_node("TrafficDriver").free()
 	assert_false(jacked.freeze, "no driver left to unfreeze it later")
+
+
+func test_a_light_car_holds_back_for_someone_standing_in_its_lane() -> void:
+	var player := _player_at(Vector3(270, 0, 270))
+	var pop := _town(player, 0, 12)
+	var light: Array = []
+	for k in 40:
+		await wait_seconds(0.25)
+		light = pop.traffic.filter(func(c: Car) -> bool:
+			var d: TrafficDriver = c.get_node("TrafficDriver")
+			return not c.parked and d.is_light() and d._light_speed > 5.0)
+		if not light.is_empty():
+			break
+	assert_gt(light.size(), 0, "a light car cruising")
+	var car: Car = light[0]
+	var driver: TrafficDriver = car.get_node("TrafficDriver")
+	var pos := Vector2(car.global_position.x, car.global_position.z)
+	var ahead := driver.brain.steer_point(pos, 25.0)
+	var walker := Pedestrian.spawn(pop._walk, pop._walk.nearest(ahead), 5)
+	walker.hold = true
+	pop.add_child(walker)
+	walker.global_position = Vector3(ahead.x, 0.05, ahead.y)
+	await wait_seconds(5.0)
+	assert_true(driver.is_light(), "still light")
+	var gap: float = Vector2(walker.global_position.x - car.global_position.x, walker.global_position.z - car.global_position.z).length() - car.spec.body.z / 2.0
+	assert_gt(gap, 0.5, "stopped short of the walker, %.1f m off" % gap)
+	assert_lt(driver._light_speed, 0.5, "and waits")
+	walker.queue_free()
+
+
+func test_a_refill_crowds_the_streets_round_the_player() -> void:
+	var player := _player_at(Vector3(430, 0, 430))
+	var pop := _town(player, 80, 0, Vector3(430, 0, 430))
+	await wait_physics_frames(2)
+	# Across town: everyone is far from here, as after a teleport.
+	var there := Vector2(50, 50)
+	player.global_position = Vector3(there.x, 0, there.y)
+	pop.refill_around(there)
+	var near := 0
+	var out := 0
+	for p in pop.pedestrians:
+		if Population.is_parked(p):
+			continue
+		out += 1
+		if Vector2(p.global_position.x, p.global_position.z).distance_to(there) <= 60.0:
+			near += 1
+	gut.p("%d of %d within 60 m" % [near, out])
+	# Spread evenly over the pavements 10-150 m off, about one in six would be this near.
+	assert_gte(float(near) / out, 0.3, "the near streets are busy")
+
+
+func test_gliders_out_of_view_are_not_drawn() -> void:
+	var player := _player_at(Vector3(270, 0, 270))
+	var pop := _town(player, 40, 0)
+	var camera := Camera3D.new()
+	add_child_autofree(camera)
+	camera.current = true
+	camera.global_position = Vector3(270, 2, 270)
+	camera.look_at(Vector3(270, 2, 0))
+	await wait_seconds(1.0)
+	var hidden := 0
+	for p in pop.pedestrians:
+		var seen := camera.is_position_in_frustum(p.global_position + Vector3.UP)
+		if p.is_light() and not seen:
+			assert_false(p._body.visible)
+			assert_eq(p._body.pose_every_s, INF, "nor posed")
+			hidden += 1
+		else:
+			assert_true(p._body.visible, "drawn in view or at full physics")
+	assert_gt(hidden, 0)

@@ -54,8 +54,8 @@ func test_people_out_of_view_pose_less_often() -> void:
 	camera.look_at(Vector3(5, 100, 5), Vector3.FORWARD)
 	await wait_seconds(Population.DETAIL_EVERY_S + 0.1)
 	for p: Pedestrian in pop.pedestrians:
-		var unposed := p.is_light() and p.global_position.distance_to(player.global_position) > Population.NO_POSE_FROM
-		assert_almost_eq(p._body.pose_every_s, INF if unposed else Population.OUT_OF_VIEW_POSE_S, 0.001)
+		# A glider out of view is not posed at all.
+		assert_almost_eq(p._body.pose_every_s, INF if p.is_light() else Population.OUT_OF_VIEW_POSE_S, 0.001)
 	# The player beside someone, the camera looking straight down on them.
 	var here := pop.pedestrians[0].global_position
 	player.global_position = here
