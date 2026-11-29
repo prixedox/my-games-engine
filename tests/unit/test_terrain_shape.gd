@@ -108,3 +108,55 @@ func test_pads_too_far_apart_in_height_for_the_grade_are_named() -> void:
 	t.add_pad(Rect2(200, 100, 100, 200), 30.0, 20.0)
 	t.grade([{from = Vector2(50, 200), to = Vector2(250, 200), width = 7.0}] as Array[Dictionary])
 	assert_push_error("too far apart in height")
+
+
+## Worst rise over run between neighbouring samples `step` metres apart along `a` -> `b`.
+func _worst_grade(t: TerrainShape, a: Vector2, b: Vector2, step: float) -> float:
+	var worst := 0.0
+	var n := maxi(int(a.distance_to(b) / step), 1)
+	for s in n:
+		var p := a.lerp(b, float(s) / n)
+		var q := a.lerp(b, float(s + 1) / n)
+		worst = maxf(worst, absf(t.height_at(q) - t.height_at(p)) / p.distance_to(q))
+	return worst
+
+
+func test_a_chain_of_short_pieces_climbs_smoothly() -> void:
+	var t := TerrainShape.new(1991)
+	t.add_ridge(PackedVector2Array([Vector2(0, 300), Vector2(1000, 300)]), 60.0, 500.0)
+	var roads: Array[Dictionary] = []
+	var y := 600.0
+	while y > 300.0:
+		# 20 m pieces end to end, each kinked a little off the last.
+		roads.append({from = Vector2(500 + 3.0 * (int(y) % 40 - 20) / 20.0, y), to = Vector2(500 + 3.0 * (int(y - 20) % 40 - 20) / 20.0, y - 20.0), width = 7.0})
+		y -= 20.0
+	t.grade(roads)
+	var worst := 0.0
+	for r: Dictionary in roads:
+		worst = maxf(worst, _worst_grade(t, r.from, r.to, 4.0))
+	gut.p("chain worst grade %.3f" % worst)
+	assert_lt(worst, TerrainShape.ROAD_GRADE + 0.02, "no step where one piece hands over to the next")
+
+
+func test_a_hairpin_climbs_smoothly_round_its_corner() -> void:
+	var t := TerrainShape.new(5)
+	t.add_ridge(PackedVector2Array([Vector2(0, 300), Vector2(1000, 300)]), 40.0, 400.0)
+	var corner := Vector2(500, 160)
+	var leg_in := corner - Vector2(cos(deg_to_rad(40.0)), sin(deg_to_rad(40.0))) * 80.0
+	var leg_out := corner + Vector2(cos(deg_to_rad(140.0)), sin(deg_to_rad(140.0))) * 80.0
+	var roads: Array[Dictionary] = [
+		{from = leg_in, to = corner, width = 7.0},
+		{from = corner, to = leg_out, width = 7.0},
+	]
+	t.grade(roads)
+	var worst := maxf(_worst_grade(t, leg_in, corner, 2.0), _worst_grade(t, corner, leg_out, 2.0))
+	# Across the inside of the bend, between the legs, the ground runs on without a step.
+	var bisector := Vector2(cos(deg_to_rad(90.0)), sin(deg_to_rad(90.0)))
+	var across := 0.0
+	for along: float in [4.0, 8.0, 12.0]:
+		var mid := corner - bisector * along
+		var side := Vector2(-bisector.y, bisector.x)
+		across = maxf(across, _worst_grade(t, mid - side * 6.0, mid + side * 6.0, 1.0))
+	gut.p("hairpin worst grade %.3f along, %.3f across the bend" % [worst, across])
+	assert_lt(worst, TerrainShape.ROAD_GRADE + 0.03, "along both legs and round the corner")
+	assert_lt(across, 0.12, "no step between the legs")
