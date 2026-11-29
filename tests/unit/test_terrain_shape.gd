@@ -83,3 +83,28 @@ func test_a_deep_cutting_has_banks_no_steeper_than_its_bank_run() -> void:
 		var x := 250.0 + 3.5 + TerrainShape.ROAD_VERGE + TerrainShape.GRID + k
 		worst = maxf(worst, absf(t.height_at(Vector2(x + 1, at)) - t.height_at(Vector2(x, at))))
 	assert_lte(worst, 1.0 / TerrainShape.BANK_RUN + 0.1, "bank slope %.2f" % worst)
+
+
+func test_a_road_through_a_raised_pad_keeps_the_pad_flat() -> void:
+	var t := TerrainShape.new(5)
+	t.add_pad(Rect2(600, 100, 300, 240), 12.0, 60.0)
+	var road := {from = Vector2(0, 200), to = Vector2(1200, 200), width = 7.0}
+	t.grade([road] as Array[Dictionary])
+	for x: float in [605.0, 700.0, 800.0, 895.0]:
+		for z: float in [207.0, 215.0, 224.0, 200.0]:
+			assert_almost_eq(t.height_at(Vector2(x, z)), 12.0, 0.01, "on the pad at (%.0f, %.0f)" % [x, z])
+	var prev := t.height_at(Vector2(0, 200))
+	var worst := 0.0
+	for x in range(1, 1200):
+		var h := t.height_at(Vector2(x, 200))
+		worst = maxf(worst, absf(h - prev))
+		prev = h
+	assert_lte(worst, TerrainShape.ROAD_GRADE + 0.005, "the climb to the pad stays within the grade")
+
+
+func test_pads_too_far_apart_in_height_for_the_grade_are_named() -> void:
+	var t := TerrainShape.new(5)
+	t.add_pad(Rect2(0, 100, 100, 200), 0.0, 20.0)
+	t.add_pad(Rect2(200, 100, 100, 200), 30.0, 20.0)
+	t.grade([{from = Vector2(50, 200), to = Vector2(250, 200), width = 7.0}] as Array[Dictionary])
+	assert_push_error("too far apart in height")
