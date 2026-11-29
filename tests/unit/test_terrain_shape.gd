@@ -135,7 +135,7 @@ func test_a_chain_of_short_pieces_climbs_smoothly() -> void:
 	for r: Dictionary in roads:
 		worst = maxf(worst, _worst_grade(t, r.from, r.to, 4.0))
 	gut.p("chain worst grade %.3f" % worst)
-	assert_lt(worst, TerrainShape.ROAD_GRADE + 0.02, "no step where one piece hands over to the next")
+	assert_lte(worst, TerrainShape.ROAD_GRADE + TerrainShape.GRADE_READ_SLACK, "no step where one piece hands over to the next")
 
 
 func test_a_hairpin_climbs_smoothly_round_its_corner() -> void:
@@ -158,5 +158,5 @@ func test_a_hairpin_climbs_smoothly_round_its_corner() -> void:
 		var side := Vector2(-bisector.y, bisector.x)
 		across = maxf(across, _worst_grade(t, mid - side * 6.0, mid + side * 6.0, 1.0))
 	gut.p("hairpin worst grade %.3f along, %.3f across the bend" % [worst, across])
-	assert_lt(worst, TerrainShape.ROAD_GRADE + 0.03, "along both legs and round the corner")
+	assert_lte(worst, TerrainShape.ROAD_GRADE + TerrainShape.GRADE_READ_SLACK, "along both legs and round the corner")
 	assert_lt(across, 0.12, "no step between the legs")
