@@ -996,3 +996,119 @@ func test_holding_a_weapon_closes_the_right_hand_only() -> void:
 	body.held = &"fists"
 	_run(body, 0.5)
 	assert_almost_eq(body._grip[1], BodyMesh.GRIP_RELAXED, 0.02, "an empty hand hangs loose")
+
+
+## Where the mouth is: a little below the head's centre and at the front of the face.
+func _mouth(body: BodyMesh) -> Vector3:
+	var head_rest := body.skeleton.get_bone_global_rest(BodyParts.Bone.HEAD).origin
+	return body.skeleton.get_bone_global_pose(BodyParts.Bone.HEAD) * (BodyParts.HEAD_CENTRE + Vector3(0, -0.05, -0.09) - head_rest)
+
+
+func test_eating_brings_the_right_hand_to_the_mouth_and_down_again() -> void:
+	var body := _body()
+	body.eat(BodyMesh.BITE_S * 2.0)
+	_run(body, BodyMesh.BITE_S / 2.0)
+	var near := _bone_at(body, BodyParts.Bone.R_HAND).distance_to(_mouth(body))
+	gut.p("bite: hand %.2f m from the mouth" % near)
+	assert_lt(near, 0.15, "food at the mouth")
+	_run(body, BodyMesh.BITE_S / 2.0)
+	assert_gt(_bone_at(body, BodyParts.Bone.R_HAND).distance_to(_mouth(body)), near + 0.15, "and back down between bites")
+	assert_eq(body.action(), &"eat")
+	_run(body, BodyMesh.BITE_S * 1.1)
+	assert_eq(body.action(), &"")
+
+
+func test_drinking_raises_the_cup_higher_with_the_head_back() -> void:
+	var body := _body()
+	body.eat(BodyMesh.BITE_S)
+	_run(body, BodyMesh.BITE_S / 2.0)
+	var bite := _bone_at(body, BodyParts.Bone.R_HAND).y
+	body.drink(BodyMesh.BITE_S)
+	_run(body, BodyMesh.BITE_S / 2.0)
+	var sip := _bone_at(body, BodyParts.Bone.R_HAND)
+	gut.p("sip: hand %.2f m from the mouth, %.2f m above the bite" % [sip.distance_to(_mouth(body)), sip.y - bite])
+	assert_gt(sip.y, bite + 0.03)
+	assert_lt(sip.distance_to(_mouth(body)), 0.18, "cup at the lips")
+
+
+func test_bench_work_keeps_both_hands_in_front_between_waist_and_chest() -> void:
+	var body := _body()
+	body.work(2.0)
+	_run(body, 0.6)
+	var waist := _bone_at(body, BodyParts.Bone.PELVIS).y
+	var chest := _bone_at(body, BodyParts.Bone.CHEST).y + 0.15
+	for hand: int in [BodyParts.Bone.L_HAND, BodyParts.Bone.R_HAND]:
+		var at := _bone_at(body, hand)
+		gut.p("work: hand at %s, waist %.2f, chest %.2f" % [at, waist, chest])
+		assert_between(at.y, waist, chest, "hand between waist and chest")
+		assert_lt(at.z, _bone_at(body, BodyParts.Bone.CHEST).z - 0.2, "in front of the body")
+		assert_lt(absf(at.x), 0.25, "near the middle")
+
+
+func test_kneeling_puts_the_right_knee_and_hand_at_the_ground() -> void:
+	var body := _body()
+	body.kneel(3.0)
+	_run(body, 1.0)
+	var knee := body.skeleton.get_bone_global_pose(BodyParts.Bone.R_SHIN).origin.y
+	var hand := (body.skeleton.get_bone_global_pose(BodyParts.Bone.R_HAND) * Vector3(0, -0.06, 0)).y
+	gut.p("kneel: knee %.2f, hand %.2f, sole %.2f" % [knee, hand, _lowest_sole(body)])
+	assert_almost_eq(_lowest_sole(body), 0.0, 0.02, "the soles stay on the floor")
+	assert_lt(knee, 0.15, "knee down")
+	assert_lt(hand, 0.2, "hand at the ground")
+	assert_lt(_bone_at(body, BodyParts.Bone.R_HAND).z, -0.2, "in front")
+	assert_eq(body.action(), &"kneel")
+
+
+func test_sitting_rests_the_seat_at_chair_height_until_standing() -> void:
+	var body := _body()
+	body.sit()
+	_run(body, 1.5)
+	var seat := _bone_at(body, BodyParts.Bone.PELVIS).y - 0.11
+	gut.p("sit: seat %.2f, sole %.2f" % [seat, _lowest_sole(body)])
+	assert_almost_eq(seat, 0.45, 0.06, "on a 0.45 m seat")
+	assert_almost_eq(_lowest_sole(body), 0.0, 0.02, "feet on the floor")
+	assert_eq(body.resting(), &"sit")
+	body.stand()
+	_run(body, 1.5)
+	assert_eq(body.resting(), &"")
+	assert_gt(_bone_at(body, BodyParts.Bone.PELVIS).y, 0.9, "standing again")
+
+
+func test_lying_puts_the_back_on_the_bed_over_the_body_position_until_standing() -> void:
+	var body := _body()
+	body.lie()
+	_run(body, 1.5)
+	var chest := body.skeleton.global_transform * body.skeleton.get_bone_global_pose(BodyParts.Bone.CHEST).origin
+	var hips := body.skeleton.global_transform * body.skeleton.get_bone_global_pose(BodyParts.Bone.PELVIS).origin
+	var face := body.skeleton.global_basis * (body.skeleton.get_bone_global_pose(BodyParts.Bone.HEAD).basis * Vector3.FORWARD)
+	gut.p("lie: hips %s, chest %s, face %s" % [hips, chest, face])
+	assert_almost_eq(hips.y, BodyMesh.LIE_HEIGHT + 0.11, 0.06, "hips on the bed")
+	assert_almost_eq(chest.y, hips.y, 0.06, "lying flat")
+	assert_lt(Vector2(hips.x, hips.z).length(), 0.05, "hips over the body's position")
+	assert_gt(face.y, 0.8, "face up")
+	body.stand()
+	_run(body, 1.5)
+	assert_eq(body.resting(), &"")
+	assert_eq(body.rotation, Vector3.ZERO)
+	assert_eq(body.position, Vector3.ZERO)
+
+
+func test_switching_from_the_seat_to_the_bed_gets_up_first() -> void:
+	var body := _body()
+	body.sit()
+	_run(body, 1.0)
+	body.lie()
+	_run(body, 0.1)
+	assert_eq(body.resting(), &"sit", "still easing out of the seat")
+	_run(body, 1.5)
+	assert_eq(body.resting(), &"lie")
+
+
+func test_a_fall_ends_sitting_and_actions() -> void:
+	var body := _body()
+	body.sit()
+	body.work(5.0)
+	_run(body, 0.5)
+	body.fall()
+	assert_eq(body.resting(), &"")
+	assert_eq(body.action(), &"")

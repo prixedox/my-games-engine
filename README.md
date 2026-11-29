@@ -88,6 +88,18 @@ from the knuckles and the middle joint, the thumb on its own. `BodyMesh.set_grip
 a body closes its right hand round what it holds and makes fists to fight. A ready-made person without finger
 bones keeps open hands.
 
+## Everyday actions
+
+`BodyMesh` plays everyday actions, each timed like `patch(seconds)`:
+- `eat(seconds)`: the right hand brings food to the mouth every `BITE_S`.
+- `drink(seconds)`: the same with a cup, raised higher and the head tipped back.
+- `work(seconds)`: both hands busy in front between waist and chest, as at a bench.
+- `kneel(seconds)`: down on the right knee with the right hand at the ground, for planting and harvesting.
+
+`action()` names the one playing, or returns `&""` when none is. Eating, drinking and work move only the arms and head, so they also play while walking or sitting.
+
+`sit()` sits on a seat about 0.45 m high in front of the feet. `lie()` lies on the back on a bed `LIE_HEIGHT` (0.5 m) high, with the hips over the body's position. Both hold until `stand()`. `resting()` says which one is shown. The game keeps the body still meanwhile and puts the seat or bed in place. A fall ends any of them.
+
 ## Melee
 
 A tool (`&"bat"`, `&"crowbar"`) swings in a three-step combo: `strike(weapon, step)` with step 0 the swing from
