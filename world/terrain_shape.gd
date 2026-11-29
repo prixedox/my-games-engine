@@ -279,23 +279,30 @@ func _ground(p: Vector2, with_cuts: bool) -> float:
 	return h
 
 
-## `ground` at `p` with the nearest road's level laid over it under the road and its verge.
+## `ground` at `p` with the roads' levels laid over it under each road and its verge. Where several
+## roads reach (a chain of short pieces, a hairpin, a junction) their levels blend, the nearer road
+## counting for more, so the surface runs on smoothly instead of stepping where one takes over.
 func _with_roads(p: Vector2, ground: float, roads: PackedInt32Array) -> float:
-	var best_w := 0.0
-	var level := ground
+	var reach := 0.0
+	var total := 0.0
+	var sum := 0.0
 	for i in roads:
 		var r: Dictionary = _roads[i]
 		var q := Geometry2D.get_closest_point_to_segment(p, r.from, r.to)
+		var d := p.distance_to(q)
 		# One grid step more, so reading back between posts never dips into the blend on the verge.
-		var off: float = p.distance_to(q) - r.width / 2.0 - ROAD_VERGE - GRID
+		var off: float = d - r.width / 2.0 - ROAD_VERGE - GRID
 		var here := _level_along(r, q)
 		# A straight bank: the height eases from the road's level to the ground's over `blend`.
 		var blend := maxf(ROAD_BLEND, absf(ground - here) * BANK_RUN)
 		var w := 1.0 if off <= 0.0 else 1.0 - minf(off / blend, 1.0)
-		if w > best_w:
-			best_w = w
-			level = here
-	return lerpf(ground, level, best_w)
+		if w <= 0.0:
+			continue
+		reach = maxf(reach, w)
+		var k := w / ((d + 1.0) * (d + 1.0))
+		total += k
+		sum += k * here
+	return ground if total == 0.0 else lerpf(ground, sum / total, reach)
 
 
 func _level_along(r: Dictionary, q: Vector2) -> float:
