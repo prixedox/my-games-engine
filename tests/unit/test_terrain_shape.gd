@@ -70,3 +70,16 @@ func test_height_at_is_cheap() -> void:
 		t.height_at(Vector2(10.0 + k * 0.1, 20.0))
 	var per := float(Time.get_ticks_usec() - start) / 2000.0
 	assert_lt(per, 10.0, "%.1f µs a call within a baked cell" % per)
+
+
+func test_a_deep_cutting_has_banks_no_steeper_than_its_bank_run() -> void:
+	var t := _shape()
+	t.grade([{from = Vector2(250, 300), to = Vector2(250, 1100), width = 7.0}] as Array[Dictionary])
+	var at := 600.0
+	var depth := t.height_at(Vector2(600, at)) - t.height_at(Vector2(250, at))
+	assert_gt(depth, 10.0, "the road runs well below the ridge here: a cutting")
+	var worst := 0.0
+	for k in range(0, 120):
+		var x := 250.0 + 3.5 + TerrainShape.ROAD_VERGE + TerrainShape.GRID + k
+		worst = maxf(worst, absf(t.height_at(Vector2(x + 1, at)) - t.height_at(Vector2(x, at))))
+	assert_lte(worst, 1.0 / TerrainShape.BANK_RUN + 0.1, "bank slope %.2f" % worst)

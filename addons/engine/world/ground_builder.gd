@@ -79,7 +79,7 @@ static func footing(layout: EstateLayout, pos: Vector3) -> StringName:
 			return _footing_of(road.get("surface", &"asphalt"))
 	# Pavements after every carriageway: at a junction one road's kerb strip covers the other's road.
 	for road: Dictionary in layout.roads:
-		if EstateLayout.segment_rect(road, PAVEMENT_WIDTH).has_point(at):
+		if verge_width(road) > 0.0 and EstateLayout.segment_rect(road, verge_width(road)).has_point(at):
 			return &"pavement"
 	for lot: Rect2 in layout.parking:
 		if lot.has_point(at):
@@ -110,8 +110,16 @@ static func surface_uv(surface: StringName) -> Vector2:
 
 ## The pavement strips on both sides of road `i`, cut where other roads cross them.
 ## Strips along Z also stop short of crossing roads' pavements so corners never overlap.
+## How wide the raised pavement either side of `road` is: none for a road with a grass verge
+## (`verge: &"grass"`, a country road).
+static func verge_width(road: Dictionary) -> float:
+	return 0.0 if road.get("verge", &"pavement") == &"grass" else PAVEMENT_WIDTH
+
+
 static func pavement_rects(layout: EstateLayout, i: int) -> Array[Rect2]:
 	var road: Dictionary = layout.roads[i]
+	if verge_width(road) == 0.0:
+		return []
 	var along_x: bool = absf(road.to.x - road.from.x) >= absf(road.to.y - road.from.y)
 	var core := EstateLayout.segment_rect(road)
 	var strips: Array[Rect2] = []
@@ -127,7 +135,7 @@ static func pavement_rects(layout: EstateLayout, i: int) -> Array[Rect2]:
 		for k in layout.roads.size():
 			if k == i:
 				continue
-			var cut := EstateLayout.segment_rect(layout.roads[k], 0.0 if along_x else PAVEMENT_WIDTH)
+			var cut := EstateLayout.segment_rect(layout.roads[k], 0.0 if along_x else verge_width(layout.roads[k]))
 			var next: Array[Rect2] = []
 			for p in pieces:
 				next.append_array(_subtract_along(p, cut, along_x))
