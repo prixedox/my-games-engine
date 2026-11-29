@@ -27,6 +27,14 @@ const BANK_RUN := 1.5
 const CUT_BANK := 10.0
 ## A road end this close to another road joins it, so the two share a level there.
 const ROAD_JOIN := 1.5
+## A water's bed lies this far below its surface, and shelves up to just under it at the edge.
+const WATER_DEPTH := 2.5
+const WATER_SHELF := 6.0
+## Out of town a water's banks slope up from its surface to the land over this width; on a pad the
+## land stays at the pad's height right to the edge, for an embankment wall.
+const WATER_BANK := 10.0
+## A road crossing a water keeps its deck at least this far above the surface, ramping up to it.
+const BRIDGE_CLEARANCE := 2.0
 
 ## {points: PackedVector2Array, height: float, width: float}: the crest's height over the noise,
 ## falling to nothing `width` metres either side.
@@ -35,6 +43,9 @@ var ridges: Array[Dictionary] = []
 var pads: Array[Dictionary] = []
 ## {points: PackedVector2Array, width: float, depth: float}: a bed at -depth `width` wide.
 var cuts: Array[Dictionary] = []
+## {points: PackedVector2Array, width: float, level: float, box: Rect2}: a river or canal whose
+## surface lies at `level`, `width` wide; `box` bounds it and its banks.
+var waters: Array[Dictionary] = []
 
 var _noise := FastNoiseLite.new()
 var _cells_per_tile := int(WorldCells.SIZE / GRID)
@@ -66,6 +77,48 @@ func add_pad(rect: Rect2, height: float, margin: float) -> void:
 
 func add_cut(points: PackedVector2Array, width: float, depth: float) -> void:
 	cuts.append({points = points, width = width, depth = depth})
+
+
+## A river or canal along `points`, `width` wide, its surface at height `level`. Its channel is
+## carved through pads and under roads, which cross it as bridges (EstateLayout.height_at gives the
+## deck); WaterBuilder draws the surface, walls and railings. Add waters before grade().
+func add_water(points: PackedVector2Array, width: float, level: float) -> void:
+	assert(not _graded, "TerrainShape.add_water: add waters before grade()")
+	var box := Rect2(points[0], Vector2.ZERO)
+	for p in points:
+		box = box.expand(p)
+	waters.append({points = points, width = width, level = level, box = box.grow(width / 2.0 + WATER_BANK + GRID)})
+
+
+## The water whose channel holds `xz` (within half its width of its line), or {} on dry land.
+func water_at(xz: Vector2) -> Dictionary:
+	for w: Dictionary in waters:
+		if (w.box as Rect2).has_point(xz) and _distance_to_line(xz, w.points) < w.width / 2.0:
+			return w
+	return {}
+
+
+## The surface height of the water at `xz`, or NAN on dry land: for anything that floats or sinks.
+func water_level_at(xz: Vector2) -> float:
+	var w := water_at(xz)
+	return NAN if w.is_empty() else w.level
+
+
+## The level of the roads that reach `xz`, blended as on the ground, or NAN where no road reaches:
+## the deck of a bridge, which the ground under it (the channel) does not show.
+func road_level_at(xz: Vector2) -> float:
+	var total := 0.0
+	var sum := 0.0
+	for i in _road_cells.near(WorldCells.cell_rect(WorldCells.cell_of(xz)).get_center(), 1.0):
+		var r: Dictionary = _roads[i]
+		var q := Geometry2D.get_closest_point_to_segment(xz, r.from, r.to)
+		var d := xz.distance_to(q)
+		if d > r.width / 2.0 + ROAD_VERGE + GRID:
+			continue
+		var k := 1.0 / ((d + 1.0) * (d + 1.0))
+		total += k
+		sum += k * _level_along(r, q)
+	return NAN if total == 0.0 else sum / total
 
 
 ## Levels each road ({from, to, width}, as EstateLayout.roads) along its length so no stretch climbs
@@ -122,6 +175,7 @@ func grade(roads: Array[Dictionary]) -> void:
 
 ## On a pad a road keeps the pad's height exactly; off it, within ROAD_GRADE of every pad level it
 ## passes (along the road, through joins), so the climb happens on the open ground between pads.
+## Over a water it stays BRIDGE_CLEARANCE above the surface, ramping up to its bridge the same way.
 ## Pads too far apart in height for the grade get a push_error naming the road.
 func _hold_to_pads(joins: Array) -> void:
 	# Bounds per level: the road may lie no lower than `low` and no higher than `high`.
@@ -135,9 +189,11 @@ func _hold_to_pads(joins: Array) -> void:
 		for k in count:
 			var at: Vector2 = (r.from as Vector2).lerp(r.to, float(k) / maxi(count - 1, 1))
 			var pad := _pad_at(at)
-			low.append(-INF if pad.is_empty() else pad.height)
-			high.append(INF if pad.is_empty() else pad.height)
-			any_pad = any_pad or not pad.is_empty()
+			var water := water_at(at)
+			var floor_at: float = -INF if water.is_empty() else water.level + BRIDGE_CLEARANCE
+			low.append(maxf(floor_at, -INF if pad.is_empty() else pad.height))
+			high.append(INF if pad.is_empty() else maxf(pad.height, floor_at))
+			any_pad = any_pad or not pad.is_empty() or not water.is_empty()
 		lows.append(low)
 		highs.append(high)
 	if not any_pad:
@@ -246,8 +302,10 @@ func bake_rows(cell: Vector2i, rows: int) -> bool:
 		for ix in n + 1:
 			var p := origin + Vector2(ix, iz) * GRID
 			var pad := _pad_at(p)
-			# Inside a pad its height is exact, whatever road runs past.
-			heights[iz * (n + 1) + ix] = pad.height if not pad.is_empty() else _with_roads(p, _ground(p, true), part.roads)
+			# Inside a pad its height is exact, whatever road runs past; a water's channel is carved
+			# through both, so its bridges stand open over it.
+			var h: float = pad.height if not pad.is_empty() else _with_roads(p, _banks(p, _ground(p, true)), part.roads)
+			heights[iz * (n + 1) + ix] = _channel(p, h)
 	part.heights = heights
 	part.row = end
 	if end < n + 1:
@@ -281,6 +339,30 @@ func _ground(p: Vector2, with_cuts: bool) -> float:
 		var d := p.distance_to(p.clamp(r.position, r.end))
 		if d < pad.margin:
 			h = lerpf(pad.height, h, smoothstep(0.0, pad.margin, d))
+	return h
+
+
+## `ground` eased down to a water's surface on its banks, out of town (on a pad the land keeps
+## the pad's height to the water's edge).
+func _banks(p: Vector2, ground: float) -> float:
+	for w: Dictionary in waters:
+		if not (w.box as Rect2).has_point(p):
+			continue
+		var d: float = _distance_to_line(p, w.points) - w.width / 2.0
+		if d >= 0.0 and d < WATER_BANK:
+			ground = lerpf(w.level, ground, smoothstep(0.0, WATER_BANK, d))
+	return ground
+
+
+## Within a water's width the bed: WATER_DEPTH below its surface in the middle, shelving to just
+## under it at the edge; `h` elsewhere.
+func _channel(p: Vector2, h: float) -> float:
+	for w: Dictionary in waters:
+		if not (w.box as Rect2).has_point(p):
+			continue
+		var d: float = w.width / 2.0 - _distance_to_line(p, w.points)
+		if d > 0.0:
+			h = minf(h, w.level - lerpf(0.3, WATER_DEPTH, smoothstep(0.0, WATER_SHELF, d)))
 	return h
 
 

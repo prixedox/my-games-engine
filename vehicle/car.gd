@@ -22,6 +22,8 @@ const LEAN_RATE := 6.0
 const BALANCE_SPRING := 8.0
 const BALANCE_DAMPING := 1.6
 const BALANCE_LOST := 1.0
+## The drag of a flooded car, sinking to the bed and staying there.
+const FLOOD_DAMP := 2.5
 
 var kind: StringName
 var spec: Dictionary
@@ -32,6 +34,8 @@ var resting := false
 ## Taken off the road by Population (hidden, physics off) until it is wanted near the player;
 ## CarSleeper leaves such a car alone.
 var parked := false
+## Driven into a water (WaterArea): the engine is dead and the water drags at the car.
+var flooded := false
 var wheels: Array[VehicleWheel3D] = []
 ## Set by CarBuilder: the painted body mesh and the smoke emitter at the engine.
 var body_mesh: MeshInstance3D
@@ -91,6 +95,13 @@ func velocity_before_hit() -> Vector3:
 
 func take_damage(amount: float, _from: Node3D) -> void:
 	damage.hit(amount * BULLET_SHARE)
+
+
+## Drowns the engine: nobody can drive the car any more, and the water slows it to a stop.
+func flood() -> void:
+	flooded = true
+	linear_damp = FLOOD_DAMP
+	angular_damp = FLOOD_DAMP
 
 
 func forward_speed() -> float:
@@ -224,7 +235,7 @@ func _physics_process(delta: float) -> void:
 	_track_damage(delta)
 	if lean:
 		_balance()
-	var driving := occupied and not is_wrecked()
+	var driving := occupied and not is_wrecked() and not flooded
 	var cmd := CarDrive.command(
 		spec,
 		_throttle if driving else 0.0,

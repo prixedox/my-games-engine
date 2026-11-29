@@ -95,7 +95,7 @@ static func _forest_into(out: Dictionary, layout: EstateLayout, forest: Dictiona
 			var size := rng.randf_range(FOREST_SCALE.x, FOREST_SCALE.y)
 			var yaw := rng.randf() * TAU
 			var stretch := rng.randf_range(0.85, 1.15)
-			if not area.has_point(at) or not forest.rect.has_point(at) or not GroundDetail.is_open(layout, at, TREE_CLEARANCE):
+			if not area.has_point(at) or not forest.rect.has_point(at) or not GroundDetail.is_open(layout, at, TREE_CLEARANCE) or _wet(layout, at):
 				continue
 			out[kind].append(_stand(layout, at, Basis(Vector3.UP, yaw).scaled(Vector3(size, size * stretch, size))))
 
@@ -117,7 +117,7 @@ static func _hedge_into(out: Dictionary, layout: EstateLayout, hedge: Dictionary
 		var dir := (b - a) / length
 		for k in floori(length / step):
 			var at := a + dir * (k + 0.5) * step
-			if not area.has_point(at) or not GroundDetail.is_open(layout, at, clearance):
+			if not area.has_point(at) or not GroundDetail.is_open(layout, at, clearance) or _wet(layout, at):
 				continue
 			rng.seed = hash(at)
 			var basis: Basis
@@ -128,6 +128,11 @@ static func _hedge_into(out: Dictionary, layout: EstateLayout, hedge: Dictionary
 				# Along the line: the mesh's length lies on X.
 				basis = Basis(Vector3.UP, -dir.angle()).scaled(Vector3(1.0, rng.randf_range(0.85, 1.15), 1.0))
 			out[&"poplar" if poplars else &"hedge"].append(_stand(layout, at, basis))
+
+
+## In a water's channel, where nothing grows.
+static func _wet(layout: EstateLayout, at: Vector2) -> bool:
+	return layout.terrain != null and not layout.terrain.water_at(at).is_empty()
 
 
 static func _stand(layout: EstateLayout, at: Vector2, basis: Basis) -> Transform3D:

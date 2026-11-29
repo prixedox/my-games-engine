@@ -81,9 +81,30 @@ var terrain: TerrainShape
 var chimney := Vector2.ZERO
 
 
-## The ground's height at `xz`: 0 on a flat layout.
+## The height of what stands at `xz`: the ground, or the deck where a road crosses a water (the
+## ground there is the river bed); 0 on a flat layout.
 func height_at(xz: Vector2) -> float:
-	return 0.0 if terrain == null else terrain.height_at(xz)
+	if terrain == null:
+		return 0.0
+	if not terrain.waters.is_empty() and _on_bridge(xz):
+		return terrain.road_level_at(xz)
+	return terrain.height_at(xz)
+
+
+## Whether `xz` lies on a road, with its verge, over a water's channel (TerrainShape.GRID more,
+## so the deck runs onto the bank).
+func _on_bridge(xz: Vector2) -> bool:
+	var water := {}
+	for w: Dictionary in terrain.waters:
+		if (w.box as Rect2).has_point(xz) and TerrainShape._distance_to_line(xz, w.points) < w.width / 2.0 + TerrainShape.GRID:
+			water = w
+			break
+	if water.is_empty():
+		return false
+	for road: Dictionary in roads:
+		if segment_rect(road, GroundBuilder.verge_width(road)).has_point(xz):
+			return true
+	return false
 
 
 static func segment_rect(seg: Dictionary, grow: float = 0.0) -> Rect2:
@@ -225,6 +246,14 @@ func _validate_countryside() -> String:
 			return "field %d has unknown crop '%s', expected one of %s" % [i, fields[i].crop, CROPS]
 		if not estate.encloses(fields[i].rect):
 			return "field %d %s reaches off the estate" % [i, fields[i].rect]
+	if terrain != null:
+		for i in terrain.waters.size():
+			var w: Dictionary = terrain.waters[i]
+			if w.points.size() < 2 or w.width <= 0.0:
+				return "water %d needs at least 2 points and a width above 0 (has %d points, width %.1f)" % [i, w.points.size(), w.width]
+			for p: Vector2 in w.points:
+				if not estate.has_point(p):
+					return "water %d point %s is off the estate" % [i, p]
 	for i in hedges.size():
 		var h: Dictionary = hedges[i]
 		if not h.kind in HEDGE_KINDS:
