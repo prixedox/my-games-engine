@@ -192,6 +192,10 @@ func _set_detail() -> void:
 		var driver: TrafficDriver = car.get_node_or_null("TrafficDriver")
 		if driver == null:
 			continue
+		if not driver.is_physics_processing():
+			# The game has taken the car over: it is the physics' again, and stays so.
+			driver.go_full()
+			continue
 		var d := car.global_position.distance_to(_player.global_position)
 		var touched := _near_any(car.global_position, outsiders, CAR_TOUCH)
 		if driver.is_light():

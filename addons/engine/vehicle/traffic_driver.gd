@@ -171,6 +171,7 @@ func go_light() -> void:
 	# Kinematic would suit a moved body, but a kinematic VehicleBody3D turns its wheels to NaN.
 	car.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	car.freeze = true
+	car.linear_velocity = -car.global_basis.z * _light_speed
 
 
 func go_full() -> void:
@@ -303,6 +304,9 @@ func _glide(delta: float) -> void:
 		heading = heading.rotated(clampf(heading.angle_to(to), -most, most))
 	pos += heading * _light_speed * delta
 	car.global_transform = Transform3D(Basis(Vector3.UP, atan2(-heading.x, -heading.y)), Vector3(pos.x, brain.graph.height_at(pos) + _ride, pos.y))
+	# The frozen body does not move by it, but whoever asks how fast the car goes (a door, a
+	# walker it might knock over) gets the truth.
+	car.linear_velocity = Vector3(heading.x, 0.0, heading.y) * _light_speed
 	standstill_s = standstill_s + delta if _light_speed < STUCK_SPEED else 0.0
 	if standstill_s > RESPAWN_AFTER and _out_of_sight(car.global_position):
 		_respawn()
@@ -538,6 +542,8 @@ func _swap_hold(junction: int) -> bool:
 
 
 func _exit_tree() -> void:
+	# Pulled out (a carjack) while light, the car must not stay frozen.
+	go_full()
 	if holding >= 0:
 		locks.release(holding, self)
 		holding = -1

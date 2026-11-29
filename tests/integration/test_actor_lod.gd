@@ -133,3 +133,23 @@ func test_a_hurt_glider_takes_the_physics_back() -> void:
 	assert_not_null(glider)
 	glider.take_damage(5.0, null)
 	assert_false(glider.is_light())
+
+
+func test_a_light_car_taken_over_or_carjacked_is_the_physics_again() -> void:
+	var player := _player_at(Vector3(270, 0, 270))
+	var pop := _town(player, 0, 12)
+	await wait_seconds(2.0)
+	var light: Array = pop.traffic.filter(func(c: Car) -> bool: return not c.parked and c.get_node("TrafficDriver").is_light())
+	assert_gt(light.size(), 1)
+	var taken: Car = light[0]
+	var driver: TrafficDriver = taken.get_node("TrafficDriver")
+	assert_almost_eq(taken.linear_velocity.length(), driver._light_speed, 0.01, "a light car tells its real speed")
+	# A game stops the driver to steer the car itself.
+	driver.set_physics_process(false)
+	await wait_seconds(Population.DETAIL_EVERY_S * 2.0)
+	assert_false(driver.is_light())
+	assert_false(taken.freeze)
+	# A carjack removes the driver of a light car.
+	var jacked: Car = light[1]
+	jacked.get_node("TrafficDriver").free()
+	assert_false(jacked.freeze, "no driver left to unfreeze it later")
