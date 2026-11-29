@@ -26,15 +26,20 @@ func test_people_far_from_the_player_pose_less_often() -> void:
 	var pop := _population(12, player)
 	await wait_physics_frames(2)
 	var far := 0
+	var beyond := 0
 	for p: Pedestrian in pop.pedestrians:
 		var d := p.global_position.distance_to(player.global_position)
 		var every: float = p._body.pose_every_s
 		if d <= Population.FULL_POSE_RANGE:
 			assert_eq(every, 0.0, "posed every frame at %.0f m" % d)
+		elif d > Population.NO_POSE_FROM and p.is_light():
+			assert_eq(every, INF, "a glider this far off is not posed at %.0f m" % d)
+			beyond += 1
 		elif d > Population.HALF_POSE_RANGE:
 			assert_almost_eq(every, 1.0 / 15.0, 0.001, "posed 15 times a second at %.0f m" % d)
 			far += 1
 	assert_gt(far, 0, "the layout puts someone far off")
+	assert_gt(beyond, 0, "and someone beyond posing")
 
 
 func test_people_out_of_view_pose_less_often() -> void:
@@ -49,7 +54,8 @@ func test_people_out_of_view_pose_less_often() -> void:
 	camera.look_at(Vector3(5, 100, 5), Vector3.FORWARD)
 	await wait_seconds(Population.DETAIL_EVERY_S + 0.1)
 	for p: Pedestrian in pop.pedestrians:
-		assert_almost_eq(p._body.pose_every_s, Population.OUT_OF_VIEW_POSE_S, 0.001)
+		var unposed := p.is_light() and p.global_position.distance_to(player.global_position) > Population.NO_POSE_FROM
+		assert_almost_eq(p._body.pose_every_s, INF if unposed else Population.OUT_OF_VIEW_POSE_S, 0.001)
 	# The player beside someone, the camera looking straight down on them.
 	var here := pop.pedestrians[0].global_position
 	player.global_position = here

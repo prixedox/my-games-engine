@@ -113,6 +113,22 @@ the middle of kerbside parking, for 1.8 m wide cars), and turns round at a dead 
 
 `density` is optional: a `Callable(xz: Vector2) -> float` from 0 to 1. Only that share of the pool is out round the player, and spots are picked with that weight. The rest are parked: hidden, with physics off (`Population.is_parked`, `Car.parked`). Walk points and lanes are filed in 256 m cells (`CellIndex`), so recycling never scans the whole map.
 
+Actor LOD keeps a big pool cheap, so physics is spent only near the player.
+
+Walkers:
+- Beyond 50 m a walker goes light (`Pedestrian.go_light`). It glides along its walk edge at strolling pace, at the walk graph's height, with no `move_and_slide`, collision probes or waiting for others.
+- Beyond 120 m a light walker is not posed at all.
+- It goes back to full physics within 45 m if it overlaps nobody, and within 30 m regardless.
+- It also goes back the moment it is hurt, scared, fighting or knocked down.
+
+Traffic:
+- Beyond 80 m a car goes light (`TrafficDriver.go_light`). It is frozen static and moved along its lane by its brain. It keeps junction locks and checks four times a second for anything ahead.
+- It goes back within 70 m, keeping its speed.
+
+A moving car from outside the pool (the player's, a police chase) brings walkers within 8 m and traffic within 15 m back to full physics first.
+
+`Population.actor_modes()` counts `{walkers_full, walkers_light, cars_full, cars_light}`.
+
 ## Terrain
 
 `EstateLayout.terrain` is a `TerrainShape` or null (flat at y = 0, as before). Build one with a seed, add ridges, pads (exactly flat inside, so towns stay at their pad's height) and cuts (a river bed), then `grade(layout.roads)` once: every road gets its own level with at most 8 % grade, flat across the road and a verge, blending into the land over 12 m, or wider so no cutting or embankment bank is steeper than 1 : 1.5. A country road takes `verge: &"grass"`: no kerbs or pavements, and no walkers along it. A road keeps a pad's height exactly where it crosses it and makes its climb between pads; pads too far apart in height for the grade get a push_error naming the road. `height_at(xz)` reads a 4 m grid baked per 256 m cell.

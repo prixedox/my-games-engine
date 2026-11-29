@@ -38,6 +38,20 @@ const FULL_POSE_RANGE := 30.0
 const HALF_POSE_RANGE := 70.0
 const OUT_OF_VIEW_POSE_S := 1.0 / 15.0
 const DETAIL_EVERY_S := 0.25
+## Actor LOD, decided every DETAIL_EVERY_S. Townspeople further than WALKER_LIGHT_FROM from the
+## player glide without physics (Pedestrian.go_light) and come back to it within WALKER_FULL_WITHIN,
+## or within WALKER_FORCE_FULL even where they overlap someone; past NO_POSE_FROM they are not
+## posed at all. Traffic does the same between CAR_LIGHT_FROM and CAR_FULL_WITHIN
+## (TrafficDriver.go_light). A moving car from outside the pool (the player's, a police chase)
+## brings anyone within its TOUCH distance back first, before it could hit them.
+const WALKER_LIGHT_FROM := 50.0
+const WALKER_FULL_WITHIN := 45.0
+const WALKER_FORCE_FULL := 30.0
+const NO_POSE_FROM := 120.0
+const CAR_LIGHT_FROM := 80.0
+const CAR_FULL_WITHIN := 70.0
+const WALKER_TOUCH := 8.0
+const CAR_TOUCH := 15.0
 ## Where a seller stands in a market stall's own frame: behind the counter, beside the crates.
 const STALLHOLDER_SPOT := Vector3(0.8, 0, -0.2)
 
@@ -153,20 +167,76 @@ func _physics_process(delta: float) -> void:
 			recycle_cars(here, TRAFFIC_TO, look, RECYCLE_CARS)
 
 
-## Fewer poses for people far from the player, who cannot see them closely, or out of view.
+## Fewer poses for people far from the player, who cannot see them closely, or out of view;
+## and the actor LOD (see WALKER_LIGHT_FROM).
 func _set_detail() -> void:
 	if _player == null:
 		return
 	var camera := get_viewport().get_camera_3d()
+	var outsiders := _moving_outsiders()
 	for p: Pedestrian in pedestrians + stallholders:
-		if not is_instance_valid(p):
+		if not is_instance_valid(p) or is_parked(p) or p.is_dead():
 			continue
 		var d := p.global_position.distance_to(_player.global_position)
+		_walker_lod(p, d, _near_any(p.global_position, outsiders, WALKER_TOUCH))
 		var seen := camera == null or camera.is_position_in_frustum(p.global_position + Vector3.UP)
-		if not seen:
+		if p.is_light() and d > NO_POSE_FROM:
+			p.pose_every(INF)
+		elif not seen:
 			p.pose_every(OUT_OF_VIEW_POSE_S)
 		else:
 			p.pose_every(0.0 if d <= FULL_POSE_RANGE else (1.0 / 30.0 if d <= HALF_POSE_RANGE else 1.0 / 15.0))
+	for car: Car in traffic:
+		if not is_instance_valid(car) or car.parked:
+			continue
+		var driver: TrafficDriver = car.get_node_or_null("TrafficDriver")
+		if driver == null:
+			continue
+		var d := car.global_position.distance_to(_player.global_position)
+		var touched := _near_any(car.global_position, outsiders, CAR_TOUCH)
+		if driver.is_light():
+			if d < CAR_FULL_WITHIN or touched:
+				driver.go_full()
+		elif d > CAR_LIGHT_FROM and not touched:
+			driver.go_light()
+
+
+func _walker_lod(p: Pedestrian, d: float, touched: bool) -> void:
+	if p.is_light():
+		if touched or d < WALKER_FORCE_FULL or (d < WALKER_FULL_WITHIN and not p.overlaps_someone()):
+			p.go_full()
+	elif d > WALKER_LIGHT_FROM and not touched and not (p.is_down() or p.is_fighting() or p.brain.is_fleeing()):
+		p.go_light()
+
+
+## Where the moving cars that are not this pool's traffic are: the player's, police, a game's own.
+func _moving_outsiders() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for car: Car in get_tree().get_nodes_in_group(Car.GROUP):
+		if not car.freeze and not car.sleeping and car.can_process() and not car in traffic:
+			out.append(car.global_position)
+	return out
+
+
+static func _near_any(at: Vector3, spots: PackedVector3Array, radius: float) -> bool:
+	for q in spots:
+		if q.distance_to(at) < radius:
+			return true
+	return false
+
+
+## How many of the pool out in the world are in each actor LOD:
+## {walkers_full, walkers_light, cars_full, cars_light}. Parked and dead ones are not counted.
+func actor_modes() -> Dictionary:
+	var out := {walkers_full = 0, walkers_light = 0, cars_full = 0, cars_light = 0}
+	for p: Pedestrian in pedestrians + stallholders:
+		if is_instance_valid(p) and not is_parked(p) and not p.is_dead():
+			out[&"walkers_light" if p.is_light() else &"walkers_full"] += 1
+	for car: Car in traffic:
+		var driver: TrafficDriver = car.get_node_or_null("TrafficDriver") if is_instance_valid(car) else null
+		if driver and not car.parked:
+			out[&"cars_light" if driver.is_light() else &"cars_full"] += 1
+	return out
 
 
 ## Moves one far-off townsperson to a pavement near the player and behind the camera;

@@ -56,6 +56,12 @@ const STOP_DOOR_BACK := 1.2
 const STOP_SIDE_REACH := 8.0
 ## A loaded bus brakes gently into a stop; one that overshoots by less than its length still stops.
 const STOP_BRAKING := 1.5
+## A light car (see go_light) looks for what is ahead this often, speeds up and brakes this hard,
+## and turns as on a circle of this radius.
+const LIGHT_SENSE_EVERY_S := 0.25
+const LIGHT_ACCEL := 2.5
+const LIGHT_BRAKE := 6.0
+const LIGHT_TURN_RADIUS := 6.0
 
 var brain: TrafficBrain
 var car: Car
@@ -94,6 +100,12 @@ var _back_off_s := 0.0
 var stops := PackedVector2Array()
 var _stop_wait_s := 0.0
 var _last_stop := -1
+## Moved along the lane without physics (see go_light), at _light_speed, its origin _ride above
+## the road.
+var _light := false
+var _light_speed := 0.0
+var _ride := 0.0
+var _light_sense_s := 0.0
 
 
 static func attach(target: Car, graph: LaneGraph, lane: int, seed: int, junction_locks: JunctionLocks, driver: BodyMesh = null) -> TrafficDriver:
@@ -139,13 +151,51 @@ func _ready() -> void:
 	_probe.exclude = [car.get_rid()]
 
 
+## Far from the player: the car is frozen and moved along its lane at the brain's
+## speeds, still taking junctions in turn and stopping behind what is ahead, but with no wheels,
+## springs or collisions to simulate. go_full hands it back to the physics at its speed.
+func go_light() -> void:
+	if _light or car.is_wrecked():
+		return
+	var pos := Vector2(car.global_position.x, car.global_position.z)
+	# Measured where it stands, settled on its wheels; a car still dropping onto the road counts as
+	# standing on it.
+	_ride = clampf(car.global_position.y - brain.graph.height_at(pos), 0.0, WorldBuilder.PARKED_DROP + 1.0)
+	_light_speed = maxf(car.forward_speed(), 0.0)
+	_light = true
+	_passing = null
+	_backing_up = false
+	_turning_round = false
+	_back_off_s = 0.0
+	car.set_controls(0.0, 0.0, 0.0, false)
+	# Kinematic would suit a moved body, but a kinematic VehicleBody3D turns its wheels to NaN.
+	car.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	car.freeze = true
+
+
+func go_full() -> void:
+	if not _light:
+		return
+	_light = false
+	car.freeze = false
+	car.launch(-car.global_basis.z * _light_speed)
+
+
+func is_light() -> bool:
+	return _light
+
+
 func _physics_process(delta: float) -> void:
 	if car.is_wrecked():
+		go_full()
 		# A wreck must not keep the junction it died in.
 		if holding >= 0:
 			locks.release(holding, self)
 			holding = -1
 		set_physics_process(false)
+		return
+	if _light:
+		_glide(delta)
 		return
 	var pos := Vector2(car.global_position.x, car.global_position.z)
 	var target := brain.steer_point(pos, LOOKAHEAD)
@@ -227,6 +277,42 @@ func _physics_process(delta: float) -> void:
 		_respawn()
 
 
+## The light drive: toward the brain's steering point at the speed it and the rules allow.
+func _glide(delta: float) -> void:
+	var pos := Vector2(car.global_position.x, car.global_position.z)
+	var target := brain.steer_point(pos, LOOKAHEAD)
+	var want := minf(brain.target_speed(pos), _stop_speed(pos, delta))
+	if not _right_of_way(pos):
+		want = 0.0
+	_light_sense_s -= delta
+	if _light_sense_s <= 0.0:
+		_light_sense_s = LIGHT_SENSE_EVERY_S
+		blocked_by = _sense()
+	_ignore_s = maxf(_ignore_s - delta, 0.0)
+	if blocked_by and _ignore_s <= 0.0:
+		_watch_deadlock(delta)
+		if _ignore_s <= 0.0:
+			want = 0.0
+	else:
+		_mutual_s = 0.0
+	_light_speed = move_toward(_light_speed, want, (LIGHT_ACCEL if want > _light_speed else LIGHT_BRAKE) * delta)
+	var heading := Vector2(-car.global_basis.z.x, -car.global_basis.z.z).normalized()
+	var to := target - pos
+	if to.length() > 0.1:
+		var most := maxf(_light_speed, 1.0) / LIGHT_TURN_RADIUS * delta
+		heading = heading.rotated(clampf(heading.angle_to(to), -most, most))
+	pos += heading * _light_speed * delta
+	car.global_transform = Transform3D(Basis(Vector3.UP, atan2(-heading.x, -heading.y)), Vector3(pos.x, brain.graph.height_at(pos) + _ride, pos.y))
+	standstill_s = standstill_s + delta if _light_speed < STUCK_SPEED else 0.0
+	if standstill_s > RESPAWN_AFTER and _out_of_sight(car.global_position):
+		_respawn()
+
+
+## Forward speed, the light drive's own while the physics is off.
+func _speed() -> float:
+	return _light_speed if _light else car.forward_speed()
+
+
 ## The speed that halts the car at the next bus stop ahead on its right, 0 while waiting there,
 ## INF with no stop to heed.
 func _stop_speed(pos: Vector2, delta: float) -> float:
@@ -247,7 +333,7 @@ func _stop_speed(pos: Vector2, delta: float) -> float:
 		var to_go := rel.dot(dir) - door
 		if side < 0.0 or side > STOP_SIDE_REACH or to_go < -car.spec.body.z:
 			continue
-		if to_go < 0.5 and car.forward_speed() < STUCK_SPEED:
+		if to_go < 0.5 and _speed() < STUCK_SPEED:
 			_last_stop = i
 			_stop_wait_s = STOP_WAIT_S
 			return 0.0
@@ -326,6 +412,7 @@ func _move_to_lane(accept: Callable, lanes: PackedInt32Array) -> bool:
 		car.global_transform = Transform3D(Basis(Vector3.UP, atan2(-info.dir.x, -info.dir.y)), spot)
 		car.angular_velocity = Vector3.ZERO
 		car.launch(Vector3.ZERO)
+		_light_speed = 0.0
 		brain = TrafficBrain.new(graph, pick.x, _rng.randi())
 		_passing = null
 		_backing_up = false
@@ -422,7 +509,7 @@ func _right_of_way(pos: Vector2) -> bool:
 	var pts: PackedVector2Array = graph.lanes[brain.lane].points
 	# Asked for only at the stop line, a car going straight on at cruise speed slid past the
 	# lane end when refused, onto the next lane, and crossed without the junction.
-	var speed := maxf(car.forward_speed(), 0.0)
+	var speed := maxf(_speed(), 0.0)
 	if pos.distance_to(pts[pts.size() - 1]) > STOP_LINE + speed * speed / (2.0 * BRAKING):
 		return true
 	var ahead := graph.junction_of(brain.lane)
