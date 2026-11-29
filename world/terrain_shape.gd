@@ -100,6 +100,7 @@ func grade(roads: Array[Dictionary]) -> void:
 				a.levels[j[1]] = low
 				b.levels[j[3]] = low
 				changed = true
+	_hold_to_pads(joins)
 	# Deep cuttings and high banks reach further out: file each road under the cells its banks touch.
 	for i in _roads.size():
 		var r: Dictionary = _roads[i]
@@ -112,6 +113,85 @@ func grade(roads: Array[Dictionary]) -> void:
 		for y in range(lo.y, hi.y + 1):
 			for x in range(lo.x, hi.x + 1):
 				_road_cells.add(WorldCells.cell_rect(Vector2i(x, y)).get_center(), i)
+
+
+## On a pad a road keeps the pad's height exactly; off it, within ROAD_GRADE of every pad level it
+## passes (along the road, through joins), so the climb happens on the open ground between pads.
+## Pads too far apart in height for the grade get a push_error naming the road.
+func _hold_to_pads(joins: Array) -> void:
+	# Bounds per level: the road may lie no lower than `low` and no higher than `high`.
+	var lows: Array[PackedFloat32Array] = []
+	var highs: Array[PackedFloat32Array] = []
+	var any_pad := false
+	for r: Dictionary in _roads:
+		var low := PackedFloat32Array()
+		var high := PackedFloat32Array()
+		var count: int = r.levels.size()
+		for k in count:
+			var at: Vector2 = (r.from as Vector2).lerp(r.to, float(k) / maxi(count - 1, 1))
+			var pad := _pad_at(at)
+			low.append(-INF if pad.is_empty() else pad.height)
+			high.append(INF if pad.is_empty() else pad.height)
+			any_pad = any_pad or not pad.is_empty()
+		lows.append(low)
+		highs.append(high)
+	if not any_pad:
+		return
+	var changed := true
+	while changed:
+		changed = false
+		for i in _roads.size():
+			var r: Dictionary = _roads[i]
+			var count: int = r.levels.size()
+			if count < 2:
+				continue
+			var step := ROAD_GRADE * (r.from as Vector2).distance_to(r.to) / (count - 1)
+			var low := lows[i]
+			var high := highs[i]
+			for k in range(1, count):
+				if low[k - 1] - step > low[k] + 0.0001:
+					low[k] = low[k - 1] - step
+					changed = true
+				if high[k - 1] + step < high[k] - 0.0001:
+					high[k] = high[k - 1] + step
+					changed = true
+			for k in range(count - 2, -1, -1):
+				if low[k + 1] - step > low[k] + 0.0001:
+					low[k] = low[k + 1] - step
+					changed = true
+				if high[k + 1] + step < high[k] - 0.0001:
+					high[k] = high[k + 1] + step
+					changed = true
+			lows[i] = low
+			highs[i] = high
+		for j: Array in joins:
+			var lo := maxf(lows[j[0]][j[1]], lows[j[2]][j[3]])
+			var hi := minf(highs[j[0]][j[1]], highs[j[2]][j[3]])
+			for side: Array in [[j[0], j[1]], [j[2], j[3]]]:
+				if lows[side[0]][side[1]] < lo - 0.0001:
+					lows[side[0]][side[1]] = lo
+					changed = true
+				if highs[side[0]][side[1]] > hi + 0.0001:
+					highs[side[0]][side[1]] = hi
+					changed = true
+	for i in _roads.size():
+		var r: Dictionary = _roads[i]
+		var levels: PackedFloat32Array = r.levels
+		for k in levels.size():
+			if lows[i][k] > highs[i][k] + 0.01:
+				push_error("TerrainShape.grade: road %d from %s to %s joins pads too far apart in height for a %d %% grade (it would need %.1f m at %s); move the pads or lengthen the road" % [i, r.from, r.to, roundi(ROAD_GRADE * 100.0), lows[i][k] - highs[i][k], (r.from as Vector2).lerp(r.to, float(k) / maxi(levels.size() - 1, 1))])
+				break
+		for k in levels.size():
+			levels[k] = clampf(levels[k], lows[i][k], maxf(highs[i][k], lows[i][k]))
+		r.levels = levels
+
+
+## The pad whose rect holds `p`, or {} off every pad.
+func _pad_at(p: Vector2) -> Dictionary:
+	for pad: Dictionary in pads:
+		if (pad.rect as Rect2).has_point(p):
+			return pad
+	return {}
 
 
 func height_at(xz: Vector2) -> float:
@@ -160,7 +240,9 @@ func bake_rows(cell: Vector2i, rows: int) -> bool:
 	for iz in range(part.row, end):
 		for ix in n + 1:
 			var p := origin + Vector2(ix, iz) * GRID
-			heights[iz * (n + 1) + ix] = _with_roads(p, _ground(p, true), part.roads)
+			var pad := _pad_at(p)
+			# Inside a pad its height is exact, whatever road runs past.
+			heights[iz * (n + 1) + ix] = pad.height if not pad.is_empty() else _with_roads(p, _ground(p, true), part.roads)
 	part.heights = heights
 	part.row = end
 	if end < n + 1:
