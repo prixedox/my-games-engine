@@ -566,8 +566,26 @@ func _sense() -> Object:
 			continue
 		if other and _is_beside_lane(other):
 			continue
+		if hit.collider is CharacterBody3D and _is_on_pavement(hit.collider.global_position):
+			continue
 		return hit.collider
 	return null
+
+
+## Someone standing wholly off the carriageway beside this car's lane: the car never drives there,
+## so they are no reason to wait, even when the look-ahead box swings over the kerb (a car left
+## angled after a turn or a pass). Past either end of the lane, in a junction, people always count.
+func _is_on_pavement(at: Vector3) -> bool:
+	var info: Dictionary = brain.graph.lanes[brain.lane]
+	var start: Vector2 = info.points[0]
+	var end: Vector2 = info.points[info.points.size() - 1]
+	var rel := Vector2(at.x, at.z) - start
+	var along := rel.dot(info.dir)
+	if along < 0.0 or along > (end - start).dot(info.dir):
+		return false
+	# The lane runs `offset` right of the road's centre line.
+	var from_centre: float = rel.dot(LaneGraph.right_of(info.dir)) + info.offset
+	return absf(from_centre) > info.width / 2.0 + Player.RADIUS
 
 
 ## A still, driverless car (parked at the kerb) whose side stays clear, across the lane, both of

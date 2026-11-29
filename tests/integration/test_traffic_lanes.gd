@@ -69,3 +69,36 @@ func test_drives_past_cars_parked_at_the_kerb_without_stopping() -> void:
 	assert_gt(car.global_position.x, 160.0, "got past the parked cars")
 	assert_gt(slowest, 5.0, "never slowed for them")
 	assert_gt(car.damage.health, 95.0)
+
+
+## Someone on the pavement is never in the way, even when the car stands angled towards the
+## kerb and its look-ahead box swings over it; someone on the road is.
+func test_a_car_angled_at_the_kerb_ignores_people_on_the_pavement() -> void:
+	var lane := _east_lane()
+	var info: Dictionary = _graph.lanes[lane]
+	# 25 degrees off its lane, nose towards the kerb on its right (+Z).
+	var car := _car_at(100, info.points[0].y, -PI / 2.0 - 0.45, 1)
+	var driver := TrafficDriver.attach(car, _graph, lane, 1, JunctionLocks.new())
+	driver.set_physics_process(false)
+	var ahead := car.global_position - car.global_basis.z * 9.0
+	var on_pavement := _person(Vector3(ahead.x, 0.15, maxf(ahead.z, STREET_Z + 4.5 + 0.5)))
+	await wait_physics_frames(2)
+	assert_null(driver._sense(), "the person on the pavement at %s does not block" % on_pavement.global_position)
+	on_pavement.global_position = Vector3(ahead.x - 2.0, 0.05, STREET_Z + 3.0)
+	await wait_physics_frames(2)
+	assert_same(driver._sense(), on_pavement, "on the road they do")
+
+
+func _person(at: Vector3) -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	body.collision_layer = Layers.BODIES
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = Player.RADIUS
+	capsule.height = Player.HEIGHT
+	shape.shape = capsule
+	shape.position.y = Player.HEIGHT / 2.0
+	body.add_child(shape)
+	add_child_autofree(body)
+	body.global_position = at
+	return body
