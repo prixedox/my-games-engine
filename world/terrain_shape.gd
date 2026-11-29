@@ -12,6 +12,11 @@ const NOISE_AMPLITUDE := 5.0
 ## Wavelength of the noise's broadest layer, in metres.
 const NOISE_SCALE := 400.0
 const ROAD_GRADE := 0.08
+## How much steeper than ROAD_GRADE a road can read back through height_at: the grid's bilinear
+## posts cut corners where roads kink, meet at a hairpin or leave a pad. Measured, not proven: the
+## worst seen is 0.024 over (a 100° hairpin), so a test of a graded road allows
+## ROAD_GRADE + GRADE_READ_SLACK.
+const GRADE_READ_SLACK := 0.025
 ## Ground this far either side of a road's edge is the road's own level...
 const ROAD_VERGE := 4.0
 ## ...and blends into the terrain over this much more, or wider where the road runs far above or
