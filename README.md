@@ -135,6 +135,16 @@ A moving car from outside the pool (the player's, a police chase) brings walkers
 
 With terrain, `WorldBuilder` adds `TerrainBuilder` chunks (a 4 m mesh, a 16 m one past 300 m and a height-map collider) instead of the flat lawn, and `WorldStreamer` streams them a few rows per step. Roads, pavements, markings, props, buildings, parked cars, pickups, walkers and traffic all stand at `layout.height_at`; `LaneGraph.height_at` and `WalkGraph.height_at` give the height under a graph point. The tram bed and railway stay flat, so keep them on pads.
 
+## Water
+
+`TerrainShape.add_water(points, width, level)` adds a river or canal before `grade`. It carves a channel 2.5 m below `level` along the polyline, under roads and pads too:
+- inside a pad, the land keeps the pad's height to the water's edge, and `WaterBuilder` lines it with a stone wall and a paved quay;
+- elsewhere, the banks slope down over 10 m.
+
+A road that crosses water becomes a bridge. It is graded at least 2 m above the surface, and `WaterBuilder` gives it a concrete deck with railings and a collider. `layout.height_at` returns the deck on a bridge, so walkers, traffic and the graphs cross it, while `terrain.height_at` keeps the channel bed. `water_at(xz)` and `water_level_at(xz)` answer whether a point is wet.
+
+The surface is one opaque mesh per water. A `WaterArea` per segment floods any car that enters it (`Car.flood()`): the engine dies and the car is heavily damped, so it settles on the bed. `validate` checks that each water has at least two points and a positive width, and lies on the estate. Countryside trees never grow in water.
+
 ## Countryside
 
 Three layout lists dress the land between towns:

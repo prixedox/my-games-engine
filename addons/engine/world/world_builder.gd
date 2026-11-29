@@ -135,6 +135,8 @@ static func _base(layout: EstateLayout) -> Node3D:
 	var world := Node3D.new()
 	world.name = "World"
 	world.add_child(GroundBuilder.build(layout))
+	if layout.terrain != null and not layout.terrain.waters.is_empty():
+		world.add_child(WaterBuilder.build(layout))
 	return world
 
 
