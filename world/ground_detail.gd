@@ -53,7 +53,7 @@ static func chunk_of(xz: Vector2) -> Vector2i:
 static func hard_rects(layout: EstateLayout) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for road: Dictionary in layout.roads:
-		out.append(EstateLayout.segment_rect(road, GroundBuilder.PAVEMENT_WIDTH))
+		out.append(EstateLayout.segment_rect(road, GroundBuilder.verge_width(road)))
 	for path: Dictionary in layout.paths:
 		out.append(EstateLayout.segment_rect(path))
 	out.append_array(layout.parking)
@@ -89,7 +89,7 @@ static func _surface_top(layout: EstateLayout, pos: Vector2) -> float:
 		if lot.has_point(pos):
 			return GroundBuilder.ROAD_TOP
 	for road: Dictionary in layout.roads:
-		if EstateLayout.segment_rect(road, GroundBuilder.PAVEMENT_WIDTH).has_point(pos):
+		if GroundBuilder.verge_width(road) > 0.0 and EstateLayout.segment_rect(road, GroundBuilder.verge_width(road)).has_point(pos):
 			return GroundBuilder.KERB_HEIGHT
 	for path: Dictionary in layout.paths:
 		if EstateLayout.segment_rect(path).has_point(pos):

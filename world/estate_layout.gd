@@ -26,6 +26,7 @@ static func pickup_kinds() -> Array[StringName]:
 const DECAL_KINDS: Array[StringName] = [&"litter", &"puddle", &"oil", &"crack", &"patch", &"dirt"]
 ## What a road or a paved area is surfaced with; roads without `surface` are asphalt.
 const SURFACES: Array[StringName] = [&"asphalt", &"cobble", &"concrete", &"gravel"]
+const VERGES: Array[StringName] = [&"pavement", &"grass"]
 
 var size := Vector2(400, 400)
 ## {rect: Rect2, floors: int, entrances: int, seed: int}
@@ -33,7 +34,8 @@ var blocks: Array[Dictionary] = []
 ## {kind: StringName, rect: Rect2, height: float, seed: int}; ModernBuilder.KINDS take its spec instead.
 var buildings: Array[Dictionary] = []
 ## {from: Vector2, to: Vector2, width: float, surface: StringName (optional, one of
-## SURFACES)}, axis-aligned.
+## SURFACES), verge: StringName (optional, one of VERGES: &"grass" drops the pavements and kerbs,
+## for a country road)}, axis-aligned.
 var roads: Array[Dictionary] = []
 ## Same shape as roads; flush footpaths.
 var paths: Array[Dictionary] = []
@@ -172,6 +174,8 @@ func validate() -> String:
 	for i in roads.size():
 		if not roads[i].get("surface", &"asphalt") in SURFACES:
 			return "road %d has unknown surface '%s', expected one of %s" % [i, roads[i].surface, SURFACES]
+		if not roads[i].get("verge", &"pavement") in VERGES:
+			return "road %d has unknown verge '%s', expected one of %s" % [i, roads[i].verge, VERGES]
 	for i in areas.size():
 		if not areas[i].surface in SURFACES:
 			return "area %d has unknown surface '%s', expected one of %s" % [i, areas[i].surface, SURFACES]

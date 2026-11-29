@@ -14,8 +14,10 @@ const NOISE_SCALE := 400.0
 const ROAD_GRADE := 0.08
 ## Ground this far either side of a road's edge is the road's own level...
 const ROAD_VERGE := 4.0
-## ...and blends into the terrain over this much more.
+## ...and blends into the terrain over this much more, or wider where the road runs far above or
+## below the ground: a cutting's or embankment's bank is never steeper than 1 in BANK_RUN.
 const ROAD_BLEND := 12.0
+const BANK_RUN := 1.5
 ## A cut's banks slope from its bed to the terrain over this width either side.
 const CUT_BANK := 10.0
 ## A road end this close to another road joins it, so the two share a level there.
@@ -74,7 +76,7 @@ func grade(roads: Array[Dictionary]) -> void:
 		var levels := PackedFloat32Array()
 		for k in steps + 1:
 			levels.append(_ground(from.lerp(to, float(k) / steps), false))
-		_roads.append({from = from, to = to, width = float(road.width), levels = levels})
+		_roads.append({from = from, to = to, width = float(road.width), levels = levels, ground = levels.duplicate()})
 	var reach := ROAD_VERGE + GRID + ROAD_BLEND
 	for i in _roads.size():
 		var r: Dictionary = _roads[i]
@@ -98,6 +100,18 @@ func grade(roads: Array[Dictionary]) -> void:
 				a.levels[j[1]] = low
 				b.levels[j[3]] = low
 				changed = true
+	# Deep cuttings and high banks reach further out: file each road under the cells its banks touch.
+	for i in _roads.size():
+		var r: Dictionary = _roads[i]
+		var deepest := 0.0
+		for k in r.levels.size():
+			deepest = maxf(deepest, absf(r.ground[k] - r.levels[k]))
+		var box := Rect2(r.from, Vector2.ZERO).expand(r.to).grow(r.width / 2.0 + ROAD_VERGE + GRID + maxf(ROAD_BLEND, deepest * BANK_RUN))
+		var lo := WorldCells.cell_of(box.position)
+		var hi := WorldCells.cell_of(box.end)
+		for y in range(lo.y, hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				_road_cells.add(WorldCells.cell_rect(Vector2i(x, y)).get_center(), i)
 
 
 func height_at(xz: Vector2) -> float:
@@ -192,10 +206,13 @@ func _with_roads(p: Vector2, ground: float, roads: PackedInt32Array) -> float:
 		var q := Geometry2D.get_closest_point_to_segment(p, r.from, r.to)
 		# One grid step more, so reading back between posts never dips into the blend on the verge.
 		var off: float = p.distance_to(q) - r.width / 2.0 - ROAD_VERGE - GRID
-		var w := 1.0 if off <= 0.0 else 1.0 - smoothstep(0.0, ROAD_BLEND, off)
+		var here := _level_along(r, q)
+		# A straight bank: the height eases from the road's level to the ground's over `blend`.
+		var blend := maxf(ROAD_BLEND, absf(ground - here) * BANK_RUN)
+		var w := 1.0 if off <= 0.0 else 1.0 - minf(off / blend, 1.0)
 		if w > best_w:
 			best_w = w
-			level = _level_along(r, q)
+			level = here
 	return lerpf(ground, level, best_w)
 
 
