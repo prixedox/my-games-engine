@@ -31,6 +31,7 @@ static func register(name: StringName, make: Callable, variant_count := 1, loop 
 		push_error("SoundBank.register: '%s' needs at least one variant, got %d" % [name, variant_count])
 		return
 	_recipes[name] = {make = make, variants = variant_count, loop = loop}
+	_forget_recipes_at_exit()
 	for key: String in _streams.keys():
 		if key.begins_with("%s:" % name):
 			_streams.erase(key)
@@ -61,3 +62,15 @@ static func music(name: StringName) -> AudioStreamWAV:
 	if not _music.has(name):
 		_music[name] = Synth.to_stream(MusicGen.make(name), true)
 	return _music[name]
+
+
+## A game's recipe is often a lambda; one still held in a static var when Godot frees scripts at exit
+## corrupts the heap ("corrupted size vs. prev_size"), so let go of them when the tree shuts down.
+static func _forget_recipes_at_exit() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree and not tree.root.tree_exiting.is_connected(_forget_recipes):
+		tree.root.tree_exiting.connect(_forget_recipes)
+
+
+static func _forget_recipes() -> void:
+	_recipes.clear()

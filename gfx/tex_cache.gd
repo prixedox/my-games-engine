@@ -11,6 +11,7 @@ static var _recipes: Dictionary = {}
 ## Adds a game's own texture kind: `make` draws it from a seed. A kind TexGen already makes is replaced.
 static func register(kind: StringName, make: Callable) -> void:
 	_recipes[kind] = make
+	_forget_recipes_at_exit()
 	for key: String in _textures.keys():
 		if key.begins_with("%s:" % kind):
 			_textures.erase(key)
@@ -57,3 +58,15 @@ static func generated_count() -> int:
 static func clear() -> void:
 	_textures.clear()
 	_generated = 0
+
+
+## A game's recipe is often a lambda; one still held in a static var when Godot frees scripts at exit
+## corrupts the heap ("corrupted size vs. prev_size"), so let go of them when the tree shuts down.
+static func _forget_recipes_at_exit() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree and not tree.root.tree_exiting.is_connected(_forget_recipes):
+		tree.root.tree_exiting.connect(_forget_recipes)
+
+
+static func _forget_recipes() -> void:
+	_recipes.clear()
