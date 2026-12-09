@@ -206,6 +206,9 @@ static func _bridges(layout: EstateLayout, node: Node3D, water: Dictionary) -> v
 static func _span_over(water: Dictionary, road: Dictionary) -> Vector2:
 	var from: Vector2 = road.from
 	var to: Vector2 = road.to
+	# A road nowhere near the water's box (grown past `reach`) never crosses it: most of a city's.
+	if water.has("box") and not (water.box as Rect2).intersects(Rect2(from, Vector2.ZERO).expand(to), true):
+		return Vector2(-1.0, -1.0)
 	var length := from.distance_to(to)
 	var reach: float = water.width / 2.0 + TerrainShape.GRID
 	var first := -1.0
