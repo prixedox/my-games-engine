@@ -15,6 +15,8 @@ const TRAM_BED := Vector2(3.0, 0.15)
 const RAIL_GAUGE := 1.435
 ## Width and top of a railway's ballast bed.
 const RAIL_BED := Vector2(3.4, 0.2)
+## Footpaths are cut where they cross a road, to this precision.
+const OFF_ROAD_STEP := 0.25
 ## With terrain, slabs bend to the ground's height at this spacing along their length.
 const TERRAIN_PIECE := 4.0
 
@@ -47,10 +49,12 @@ static func build(layout: EstateLayout) -> Node3D:
 			_strip_on(layout, slanted, strip, KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
 	for i in layout.paths.size():
 		var path: Dictionary = layout.paths[i]
-		if EstateLayout.is_axis_aligned(path):
+		var pieces := off_road(layout, path)
+		if pieces.size() == 1 and pieces[0].from.is_equal_approx(_with_ends(path).from) and pieces[0].to.is_equal_approx(_with_ends(path).to) and EstateLayout.is_axis_aligned(path):
 			_slab_on(layout, ground, "Path%d" % i, EstateLayout.segment_rect(path), PATH_TOP, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), false)
-		else:
-			_strip_on(layout, slanted, _with_ends(path), PATH_TOP, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), false)
+			continue
+		for piece in pieces:
+			_strip_on(layout, slanted, piece, PATH_TOP, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), false)
 	for i in layout.parking.size():
 		_slab_on(layout, ground, "Parking%d" % i, layout.parking[i], ROAD_TOP, SLAB_DEPTH, asphalt, Vector2(0.25, 0.25), false)
 	for i in layout.areas.size():
@@ -258,6 +262,41 @@ static func _box_corners(seg: Dictionary) -> PackedVector2Array:
 
 
 ## `seg` lengthened by half its width at each end: the footprint EstateLayout.on_segment tests.
+## The pieces of `path` off every road, as strips end to end: a footpath crossing a road leaves the
+## road's surface showing. A piece keeps the path's square end (half its width on) only where the path
+## itself ends, not where a road cuts it.
+static func off_road(layout: EstateLayout, path: Dictionary) -> Array[Dictionary]:
+	var along: Vector2 = path.to - path.from
+	var length := along.length()
+	var u := along / length
+	var steps := maxi(1, ceili(length / OFF_ROAD_STEP))
+	var roads := layout.near(&"roads", (path.from + path.to) / 2.0, length / 2.0 + 1.0)
+	if roads.is_empty():
+		return [_with_ends(path)]
+	# Runs of samples off every road, as [first, last] sample.
+	var runs: Array[Vector2i] = []
+	for k in steps + 1:
+		var p: Vector2 = path.from + u * (length * k / steps)
+		var on := false
+		for r in roads:
+			if EstateLayout.on_segment(layout.roads[r], p):
+				on = true
+				break
+		if on:
+			continue
+		if not runs.is_empty() and runs[-1].y == k - 1:
+			runs[-1].y = k
+		else:
+			runs.append(Vector2i(k, k))
+	var pieces: Array[Dictionary] = []
+	for run in runs:
+		var from: float = length * run.x / steps - (path.width / 2.0 if run.x == 0 else 0.0)
+		var to: float = length * run.y / steps + (path.width / 2.0 if run.y == steps else 0.0)
+		if to - from >= OFF_ROAD_STEP:
+			pieces.append({from = path.from + u * from, to = path.from + u * to, width = path.width})
+	return pieces
+
+
 static func _with_ends(seg: Dictionary) -> Dictionary:
 	var u: Vector2 = (seg.to - seg.from).normalized()
 	return {from = seg.from - u * seg.width / 2.0, to = seg.to + u * seg.width / 2.0, width = seg.width}
