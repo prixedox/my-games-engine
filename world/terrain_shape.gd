@@ -292,6 +292,13 @@ func height_at(xz: Vector2) -> float:
 	return lerpf(a, b, fz)
 
 
+## The ground at `xz` without the roads' grading, read straight from the land, pads and waters: cheap and
+## needs no baked tile, for the distant ground. Off by a road's cutting or embankment.
+func rough_height_at(xz: Vector2) -> float:
+	var pad := _pad_at(xz)
+	return _channel(xz, pad.height if not pad.is_empty() else _banks(xz, _ground(xz, true)))
+
+
 ## The height of the ground as the near terrain mesh draws it: each GRID square is two flat triangles,
 ## split from its -X -Z corner to its +X +Z corner (height_at blends the four corners instead). Paving
 ## laid over the mesh takes its heights from here, so the ground never shows through it.

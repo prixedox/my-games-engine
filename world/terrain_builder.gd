@@ -48,10 +48,38 @@ void fragment() {
 
 ## Grid rows baked or meshed per Job.step: a few ms each, inside a streamer's frame budget.
 const ROWS_PER_STEP := 8
+## The distant ground's posts stand this far apart, and it lies this far under the true ground.
+const DISTANT_GRID := 32.0
+const DISTANT_DROP := 1.0
 
 
 ## A Node3D named "Terrain_x_y" at the cell's origin holding the two meshes and the collider.
 ## `fields` are the layout's (EstateLayout.fields); those over the cell colour it.
+## The whole map's ground, coarse (a post every DISTANT_GRID) and DISTANT_DROP low, one chunk per cell
+## named as the cell (WorldBuilder.cell_name): always loaded, so the land runs on past the streamed
+## cells to the map's edge. WorldStreamer hides a cell's chunk while the cell's own terrain is in.
+static func distant(shape: TerrainShape, size: Vector2) -> Node3D:
+	var root := Node3D.new()
+	root.name = "DistantGround"
+	var n := roundi(WorldCells.SIZE / DISTANT_GRID)
+	for cx in ceili(size.x / WorldCells.SIZE):
+		for cz in ceili(size.y / WorldCells.SIZE):
+			var origin := Vector2(cx, cz) * WorldCells.SIZE
+			var tile := PackedFloat32Array()
+			for iz in n + 1:
+				for ix in n + 1:
+					tile.append(shape.rough_height_at(origin + Vector2(ix, iz) * DISTANT_GRID) - DISTANT_DROP)
+			var arrays := {}
+			_rows_into(arrays, tile, n, 1, 0, n + 1, [], DISTANT_GRID)
+			var mi := MeshInstance3D.new()
+			mi.name = WorldBuilder.cell_name(Vector2i(cx, cz))
+			mi.mesh = _commit(arrays, n + 1)
+			mi.position = Vector3(origin.x, 0, origin.y)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(mi)
+	return root
+
+
 static func chunk(shape: TerrainShape, cell: Vector2i, fields: Array[Dictionary] = []) -> Node3D:
 	var job := Job.new(shape, cell, fields)
 	while not job.step():
@@ -132,7 +160,7 @@ static func _brightness(img: Image) -> float:
 
 ## Appends grid rows [from, to) of every `step`-th post to `arrays` (vertices, normals, colours, uvs),
 ## posts inside one of `crops` ([local rect, colour]) taking its colour.
-static func _rows_into(arrays: Dictionary, tile: PackedFloat32Array, n: int, step: int, from: int, to: int, crops: Array) -> void:
+static func _rows_into(arrays: Dictionary, tile: PackedFloat32Array, n: int, step: int, from: int, to: int, crops: Array, grid := TerrainShape.GRID) -> void:
 	if arrays.is_empty():
 		arrays.merge({verts = PackedVector3Array(), normals = PackedVector3Array(), colours = PackedColorArray(), uvs = PackedVector2Array()})
 	var verts: PackedVector3Array = arrays.verts
@@ -151,10 +179,10 @@ static func _rows_into(arrays: Dictionary, tile: PackedFloat32Array, n: int, ste
 			var x1 := mini(px + step, n)
 			var z0 := maxi(pz - step, 0)
 			var z1 := mini(pz + step, n)
-			var dx := (tile[pz * row + x1] - tile[pz * row + x0]) / ((x1 - x0) * TerrainShape.GRID)
-			var dz := (tile[z1 * row + px] - tile[z0 * row + px]) / ((z1 - z0) * TerrainShape.GRID)
+			var dx := (tile[pz * row + x1] - tile[pz * row + x0]) / ((x1 - x0) * grid)
+			var dz := (tile[z1 * row + px] - tile[z0 * row + px]) / ((z1 - z0) * grid)
 			var slope := sqrt(dx * dx + dz * dz)
-			var local := Vector2(px, pz) * TerrainShape.GRID
+			var local := Vector2(px, pz) * grid
 			verts.append(Vector3(local.x, h, local.y))
 			normals.append(Vector3(-dx, 1.0, -dz).normalized())
 			var colour := GRASS.lerp(SOIL, smoothstep(SOIL_SLOPE * 0.7, SOIL_SLOPE, slope)).lerp(ROCK, smoothstep(ROCK_SLOPE * 0.8, ROCK_SLOPE, slope))
@@ -162,7 +190,7 @@ static func _rows_into(arrays: Dictionary, tile: PackedFloat32Array, n: int, ste
 				if (crop[0] as Rect2).has_point(local):
 					colour = crop[1]
 			colours.append(colour)
-			uvs.append(Vector2(px, pz) * TerrainShape.GRID / 4.0)
+			uvs.append(Vector2(px, pz) * grid / 4.0)
 	arrays.verts = verts
 	arrays.normals = normals
 	arrays.colours = colours

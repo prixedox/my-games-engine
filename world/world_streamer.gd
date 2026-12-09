@@ -16,6 +16,8 @@ const OUTLINES_PER_ITEM := 40
 var _layout: EstateLayout
 var _index: Dictionary
 var _parent: Node3D
+## TerrainBuilder.distant's ground beside `_parent`, or null: a cell's chunk hides while its terrain is in.
+var _distant: Node3D
 ## Cells are kept round every one of these (co-op: each player).
 var _targets: Array[Node3D] = []
 ## Cell -> its node under _parent, complete or still filling.
@@ -33,6 +35,7 @@ func setup(layout: EstateLayout, cells_parent: Node3D, target: Node3D) -> void:
 	_layout = layout
 	_index = WorldCells.index(layout)
 	_parent = cells_parent
+	_distant = cells_parent.get_parent().get_node_or_null("DistantGround") if cells_parent.get_parent() != null else null
 	_targets = [target]
 
 
@@ -167,6 +170,7 @@ func _build_one(spots: PackedVector2Array) -> void:
 			_pending[cell].push_front(item)
 			return
 		node = job.node
+		_show_distant(cell, false)
 	match item[0]:
 		&"block": node = WorldBuilder.block_node(_layout, item[1])
 		&"building": node = WorldBuilder.building_node(_layout, item[1])
@@ -187,4 +191,11 @@ func _unload(cell: Vector2i) -> void:
 	node.queue_free()
 	_cells.erase(cell)
 	_pending.erase(cell)
+	_show_distant(cell, true)
 	cell_unloaded.emit(cell)
+
+
+func _show_distant(cell: Vector2i, on: bool) -> void:
+	var chunk := _distant.get_node_or_null(WorldBuilder.cell_name(cell)) as Node3D if _distant != null else null
+	if chunk != null:
+		chunk.visible = on
