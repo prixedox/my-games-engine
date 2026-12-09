@@ -324,15 +324,25 @@ func rough_height_at(xz: Vector2) -> float:
 ## split from its -X -Z corner to its +X +Z corner (height_at blends the four corners instead). Paving
 ## laid over the mesh takes its heights from here, so the ground never shows through it.
 func mesh_height_at(xz: Vector2) -> float:
-	var c := (xz / GRID).floor()
-	var f := xz / GRID - c
-	var h00 := height_at(c * GRID)
-	var h11 := height_at((c + Vector2.ONE) * GRID)
-	if f.x >= f.y:
-		var h10 := height_at((c + Vector2.RIGHT) * GRID)
-		return h00 + (h10 - h00) * f.x + (h11 - h10) * f.y
-	var h01 := height_at((c + Vector2.DOWN) * GRID)
-	return h00 + (h01 - h00) * f.y + (h11 - h01) * f.x
+	var cell := WorldCells.cell_of(xz)
+	var tile: PackedFloat32Array = _tiles.get(cell, PackedFloat32Array())
+	if tile.is_empty():
+		tile = _bake(cell)
+	# The square's four posts from the cell's own tile, as its chunk of the mesh draws them.
+	var local := (xz - Vector2(cell) * WorldCells.SIZE) / GRID
+	var n := _cells_per_tile
+	var ix := clampi(floori(local.x), 0, n - 1)
+	var iz := clampi(floori(local.y), 0, n - 1)
+	var fx := local.x - ix
+	var fz := local.y - iz
+	var row := n + 1
+	var h00 := tile[iz * row + ix]
+	var h11 := tile[(iz + 1) * row + ix + 1]
+	if fx >= fz:
+		var h10 := tile[iz * row + ix + 1]
+		return h00 + (h10 - h00) * fx + (h11 - h10) * fz
+	var h01 := tile[(iz + 1) * row + ix]
+	return h00 + (h01 - h00) * fz + (h11 - h01) * fx
 
 
 ## The grid of heights over `cell`, (n+1) x (n+1) posts GRID apart, row by row from its -Z edge.

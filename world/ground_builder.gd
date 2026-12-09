@@ -438,19 +438,57 @@ static func _mesh_breaks(a: Vector2, b: Vector2) -> PackedFloat32Array:
 ## The convex `tri` cut into the pieces it covers of a grid `step` wide, each square split along its
 ## diagonal from -X -Z to +X +Z as the terrain mesh is (each piece convex, wound as `tri`).
 static func _on_grid(tri: PackedVector2Array, step: float) -> Array[PackedVector2Array]:
-	var box := Rect2(tri[0], Vector2.ZERO).expand(tri[1]).expand(tri[2])
 	var out: Array[PackedVector2Array] = []
-	for y in range(floori(box.position.y / step), ceili(box.end.y / step)):
-		for x in range(floori(box.position.x / step), ceili(box.end.x / step)):
-			var lo := Vector2(x, y) * step
-			for half: PackedVector2Array in [
-				PackedVector2Array([lo, lo + Vector2(step, 0), lo + Vector2(step, step)]),
-				PackedVector2Array([lo, lo + Vector2(step, step), lo + Vector2(0, step)]),
-			]:
-				for piece in Geometry2D.intersect_polygons(tri, half):
-					if piece.size() >= 3:
-						out.append(piece)
+	# Columns between lines x = k step, rows between z = k step, then each square's diagonal x - z = k step.
+	for column in _cut_along(tri, Vector2(1, 0), step):
+		for square in _cut_along(column, Vector2(0, 1), step):
+			for piece in _cut_along(square, Vector2(1, -1), step):
+				if piece.size() >= 3:
+					out.append(piece)
 	return out
+
+
+## Convex `poly` cut along every line p · `axis` = k `step` that crosses it, as convex pieces wound as
+## `poly` is, in order along `axis`.
+static func _cut_along(poly: PackedVector2Array, axis: Vector2, step: float) -> Array[PackedVector2Array]:
+	var lo := INF
+	var hi := -INF
+	for p in poly:
+		var v := p.dot(axis)
+		lo = minf(lo, v)
+		hi = maxf(hi, v)
+	var out: Array[PackedVector2Array] = []
+	var rest := poly
+	for k in range(floori(lo / step) + 1, ceili(hi / step)):
+		var halves := _split(rest, axis, k * step)
+		if halves[0].size() >= 3:
+			out.append(halves[0])
+		rest = halves[1]
+	if rest.size() >= 3:
+		out.append(rest)
+	return out
+
+
+## Convex `poly` split by the line p · `axis` = `at`: [the part below, the part above], each wound as
+## `poly` is (either may be empty).
+static func _split(poly: PackedVector2Array, axis: Vector2, at: float) -> Array[PackedVector2Array]:
+	var below := PackedVector2Array()
+	var above := PackedVector2Array()
+	var n := poly.size()
+	for i in n:
+		var p := poly[i]
+		var q := poly[(i + 1) % n]
+		var vp := p.dot(axis) - at
+		var vq := q.dot(axis) - at
+		if vp <= 0.0:
+			below.append(p)
+		if vp >= 0.0:
+			above.append(p)
+		if (vp < 0.0 and vq > 0.0) or (vp > 0.0 and vq < 0.0):
+			var cut := p.lerp(q, vp / (vp - vq))
+			below.append(cut)
+			above.append(cut)
+	return [below, above]
 
 
 static func _side_uv(t0: float, t1: float, depth: float, uvpm: Vector2) -> Array[Vector2]:

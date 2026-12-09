@@ -95,6 +95,11 @@ var ground_cache := ""
 
 
 var _grids: Dictionary = {}
+## Squares this wide -> the waters whose box touches them, for _on_bridge; rebuilt when the count of
+## waters changes.
+const WET_CELL := 32.0
+var _wet: Dictionary = {}
+var _wet_count := -1
 
 
 ## A SegmentGrid over `roads`, `paths`, `rails` or `outlines` (`which`), rebuilt when that array has
@@ -169,11 +174,26 @@ func drawn_height_at(xz: Vector2) -> float:
 	return terrain.mesh_height_at(xz)
 
 
+## The terrain's waters whose box holds a WET_CELL square round `xz`, in order: most of a map has none.
+func _waters_near(xz: Vector2) -> Array:
+	if _wet_count != terrain.waters.size():
+		_wet.clear()
+		_wet_count = terrain.waters.size()
+		for w: Dictionary in terrain.waters:
+			var box: Rect2 = w.box
+			for x in range(floori(box.position.x / WET_CELL), floori(box.end.x / WET_CELL) + 1):
+				for y in range(floori(box.position.y / WET_CELL), floori(box.end.y / WET_CELL) + 1):
+					if not _wet.has(Vector2i(x, y)):
+						_wet[Vector2i(x, y)] = []
+					(_wet[Vector2i(x, y)] as Array).append(w)
+	return _wet.get(Vector2i((xz / WET_CELL).floor()), [])
+
+
 ## Whether `xz` lies on a road, with its verge, over a water's channel (TerrainShape.GRID more,
 ## so the deck runs onto the bank).
 func _on_bridge(xz: Vector2) -> bool:
 	var water := {}
-	for w: Dictionary in terrain.waters:
+	for w: Dictionary in _waters_near(xz):
 		if (w.box as Rect2).has_point(xz) and TerrainShape._distance_to_line(xz, w.points) < w.width / 2.0 + TerrainShape.GRID:
 			water = w
 			break
