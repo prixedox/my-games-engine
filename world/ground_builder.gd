@@ -270,7 +270,14 @@ static func off_road(layout: EstateLayout, path: Dictionary) -> Array[Dictionary
 	var length := along.length()
 	var u := along / length
 	var steps := maxi(1, ceili(length / OFF_ROAD_STEP))
-	var roads := layout.near(&"roads", (path.from + path.to) / 2.0, length / 2.0 + 1.0)
+	# Only roads whose footprint (square ends included, so within half a width times √2 of its centre
+	# line) the path's centre line comes near: most paths cross none and stay whole.
+	var roads := PackedInt32Array()
+	for r in layout.near(&"roads", (path.from + path.to) / 2.0, length / 2.0 + 1.0):
+		var road: Dictionary = layout.roads[r]
+		var pts := Geometry2D.get_closest_points_between_segments(path.from, path.to, road.from, road.to)
+		if pts[0].distance_to(pts[1]) < float(road.width) * 0.75:
+			roads.append(r)
 	if roads.is_empty():
 		return [_with_ends(path)]
 	# Runs of samples off every road, as [first, last] sample.
