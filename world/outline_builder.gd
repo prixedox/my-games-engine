@@ -9,6 +9,8 @@ extends RefCounted
 ## (clay tiles in that colour, or sheet steel when it is nearly grey), floors: int (storeys up to the
 ## eaves, when they are not the look's usual height), arcade: Array of int (the walls, each the edge from
 ## points[i] to points[i + 1], whose ground floor stands back behind arches: a walk under the house),
+## shops: Array of String (words lettered on its arcade shops' fascias, one picked per shop; without
+## it the fascias carry letter-like strokes),
 ## towers: Array of {at: Vector2, size: float (its side), top: float (over the ground, cap and all),
 ## cap: StringName (one of CAPS), cap_colour: Color, trim: Color (pilasters and cornice)}}. Near the player a cell's outlines
 ## are one textured, colliding node (build_cell); far off the whole layout's are plain boxes in one
@@ -102,6 +104,8 @@ static func check(o: Dictionary) -> String:
 			return "unknown tower cap '%s', expected one of %s" % [t.cap, CAPS]
 		if float(t.get("size", 0.0)) <= 0.0 or not t.get("at") is Vector2:
 			return "a tower needs an at and a size above 0"
+	if o.has("shops") and not (o.shops is Array and o.shops.all(func(w: Variant) -> bool: return w is String)):
+		return "an outline's shops must be an Array of String"
 	if o.has("arcade") and not o.arcade is Array:
 		return "an outline's arcade must be an Array of wall indices"
 	if o.has("floors") and int(o.floors) < 1:
@@ -119,8 +123,9 @@ static func build_cell(layout: EstateLayout, ids: Array) -> Node3D:
 	body.collision_mask = 0
 	var tools := {}
 	var faces: Array = []
+	var signs: Array[Label3D] = []
 	for i: int in ids:
-		_detail(layout, layout.outlines[i], tools, faces)
+		_detail(layout, layout.outlines[i], tools, faces, signs)
 	# Visibility ranges count from the node's origin: put it among the buildings, not at the map's corner.
 	var centre := _centre_of(tools)
 	var mesh := ArrayMesh.new()
@@ -138,6 +143,9 @@ static func build_cell(layout: EstateLayout, ids: Array) -> Node3D:
 	mi.visibility_range_end_margin = MeshKit.FADE_MARGIN
 	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	body.add_child(mi)
+	for label in signs:
+		MeshKit.show_within(label, PropBuilder.SMALL_PROP_RANGE)
+		body.add_child(label)
 	if not faces.is_empty():
 		var shape := ConcavePolygonShape3D.new()
 		shape.set_faces(PackedVector3Array(faces))
@@ -300,7 +308,7 @@ static func _walls(points: PackedVector2Array) -> Array:
 	return out
 
 
-static func _detail(layout: EstateLayout, o: Dictionary, tools: Dictionary, faces: Array) -> void:
+static func _detail(layout: EstateLayout, o: Dictionary, tools: Dictionary, faces: Array, signs: Array[Label3D]) -> void:
 	var points: PackedVector2Array = o.points
 	var height: float = o.height
 	var look: StringName = o.look
@@ -374,7 +382,7 @@ static func _detail(layout: EstateLayout, o: Dictionary, tools: Dictionary, face
 				_ledge(trim, a + dir * solid.x, a + dir * solid.y, n, base + SOCLE, SOCLE + FOOTING, SOCLE_OUT, paint.darkened(0.3).lerp(Color("8c8781"), 0.4))
 		if _arcaded(o, a, b):
 			piece.call(0.0, width, low, top)
-			_arcade(tools, a, b, n, bottom, low, paint, faces, seed)
+			_arcade(tools, a, b, n, bottom, low, paint, faces, seed, o.get("shops", []), signs)
 			continue
 		var open := _passages(o, walls, w)
 		if open == Vector2.ZERO or open.x + open.y >= width:
@@ -753,7 +761,7 @@ static func _arches(tool: MeshParts, a: Vector2, b: Vector2, n: Vector2, from: f
 
 
 ## The arcade under wall a-b: its arched front, the ceiling, and the shopfronts at the back.
-static func _arcade(tools: Dictionary, a: Vector2, b: Vector2, n: Vector2, bottom: float, low: float, paint: Color, faces: Array, seed: int) -> void:
+static func _arcade(tools: Dictionary, a: Vector2, b: Vector2, n: Vector2, bottom: float, low: float, paint: Color, faces: Array, seed: int, words: Array, signs: Array[Label3D]) -> void:
 	var length := a.distance_to(b)
 	var bays := maxi(1, roundi(length / ARCADE_BAY))
 	var paintwork := TownBuilder.tool_for(tools, TownBuilder.material(&"trim"))
@@ -770,15 +778,15 @@ static func _arcade(tools: Dictionary, a: Vector2, b: Vector2, n: Vector2, botto
 	_face(paintwork, [at.call(0.0, low, ARCADE_DEPTH), at.call(length, bottom, ARCADE_DEPTH), at.call(0.0, bottom, ARCADE_DEPTH)], out, lime, faces)
 	var bay := length / bays
 	for k in bays:
-		_shopfront(paintwork, TownBuilder.tool_for(tools, TownBuilder.material(&"glass")), TownBuilder.tool_for(tools, TownBuilder.material(&"shop_glass")), at, out, Vector3(dir.x, 0, dir.y), k * bay, (k + 1) * bay, bottom + FOOTING, low, seed * 31 + k)
+		_shopfront(paintwork, TownBuilder.tool_for(tools, TownBuilder.material(&"glass")), TownBuilder.tool_for(tools, TownBuilder.material(&"shop_glass")), at, out, Vector3(dir.x, 0, dir.y), k * bay, (k + 1) * bay, bottom + FOOTING, low, seed * 31 + k, words, signs)
 
 
 ## One bay's shop at the back of an arcade, `x0` to `x1` along it (`at` maps metres along, height and
 ## depth in to a point): a painted surround, a fascia board lettered in a light colour, a door at one
 ## end, a display window with a mullion over a low panel, and a sign hung from the ceiling on a
 ## bracket. SHOP_LIT of the shops glow after dark (`lit`), the rest stay `dark`. Show only: none of
-## it goes into `faces`.
-static func _shopfront(paint: MeshParts, dark: MeshParts, lit: MeshParts, at: Callable, out: Vector3, along: Vector3, x0: float, x1: float, floor: float, low: float, seed: int) -> void:
+## it goes into `faces`. With `words`, the fascia is lettered with one of them (a Label3D into `signs`).
+static func _shopfront(paint: MeshParts, dark: MeshParts, lit: MeshParts, at: Callable, out: Vector3, along: Vector3, x0: float, x1: float, floor: float, low: float, seed: int, words: Array, signs: Array[Label3D]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var frame: Color = SHOP_PAINTS[rng.randi() % SHOP_PAINTS.size()]
@@ -798,6 +806,12 @@ static func _shopfront(paint: MeshParts, dark: MeshParts, lit: MeshParts, at: Ca
 	var start := (l + r) / 2.0 - pitch * letters / 2.0
 	var ink := (Color("d9b65a") if rng.randf() < 0.5 else Color("efe4c4")) if frame.get_luminance() < 0.5 else Color("2a2522")
 	var cap := head + SHOP_FASCIA - 0.15
+	if not words.is_empty():
+		var label := PropBuilder.letters(words[posmod(seed, words.size())], SHOP_FASCIA, ink, r - l - 0.3)
+		label.position = at.call((l + r) / 2.0, head + SHOP_FASCIA / 2.0, back - 0.09)
+		label.rotation.y = atan2(out.x, out.z)
+		signs.append(label)
+		letters = 0
 	for i in letters:
 		# A gap between words now and then; otherwise strokes of a letter's width, capitals a little taller.
 		if i > 0 and i < letters - 1 and rng.randf() < 0.15:

@@ -672,19 +672,30 @@ static func _letter(body: StaticBody3D, prop: Dictionary) -> void:
 		ink = BOARD_LOOKS[look][1]
 		faces = [[Vector3(0, BOARD_FROM + high / 2.0, BOARD_DEEP + 0.004), 0.0]]
 	for f: Array in faces:
-		var label := Label3D.new()
-		label.name = "Letters"
-		label.text = prop.get("text", "")
-		label.font_size = LETTER_FONT_SIZE
-		label.pixel_size = high * LETTER_FILL / ThemeDB.fallback_font.get_height(LETTER_FONT_SIZE)
-		label.modulate = ink
-		label.outline_size = 0
-		label.shaded = true
-		label.double_sided = false
-		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+		var label := letters(prop.get("text", ""), high, ink)
 		label.position = f[0]
 		label.rotation.y = f[1]
 		body.add_child(label)
+
+
+## `text` in `ink` on a board `high` tall, facing +Z: the letters fill LETTER_FILL of its height, or
+## less when they would run wider than `fit` metres.
+static func letters(text: String, high: float, ink: Color, fit := INF) -> Label3D:
+	var font := ThemeDB.fallback_font
+	var label := Label3D.new()
+	label.name = "Letters"
+	label.text = text
+	label.font_size = LETTER_FONT_SIZE
+	label.pixel_size = high * LETTER_FILL / font.get_height(LETTER_FONT_SIZE)
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTER_FONT_SIZE).x * label.pixel_size
+	if wide > fit:
+		label.pixel_size *= fit / wide
+	label.modulate = ink
+	label.outline_size = 0
+	label.shaded = true
+	label.double_sided = false
+	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	return label
 
 
 ## A street name plate on top of a post, its face proud of its rim on both sides.
