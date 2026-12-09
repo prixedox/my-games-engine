@@ -56,7 +56,7 @@ static func build_streamed(layout: EstateLayout) -> Node3D:
 		imp.name = "Impostor%d" % i
 		far.add_child(imp)
 	world.add_child(Skyline.build(layout))
-	if layout.terrain != null:
+	if layout.terrain != null and layout.distant_ground:
 		world.add_child(TerrainBuilder.distant(layout.terrain, layout.size))
 	if not layout.outlines.is_empty():
 		world.add_child(OutlineBuilder.far(layout))

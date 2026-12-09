@@ -87,6 +87,9 @@ var spawn := Vector3.ZERO
 ## (terrain.grade(roads)) before building.
 var terrain: TerrainShape
 var chimney := Vector2.ZERO
+## Whether build_streamed adds TerrainBuilder.distant's coarse ground past the streamed cells (with
+## terrain only); off for a game that draws its own far land.
+var distant_ground := true
 ## A file to keep the built ground in between runs (GroundCache), or "" to build it every time.
 var ground_cache := ""
 
