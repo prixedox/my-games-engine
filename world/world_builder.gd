@@ -21,6 +21,8 @@ static func build(layout: EstateLayout) -> Node3D:
 		buildings.add_child(block_node(layout, i))
 	for i in layout.buildings.size():
 		buildings.add_child(building_node(layout, i))
+	if not layout.outlines.is_empty():
+		buildings.add_child(OutlineBuilder.build_cell(layout, range(layout.outlines.size())))
 	var props := _group(world, "Props")
 	for i in layout.props.size():
 		props.add_child(prop_node(layout, i))
@@ -54,6 +56,8 @@ static func build_streamed(layout: EstateLayout) -> Node3D:
 		imp.name = "Impostor%d" % i
 		far.add_child(imp)
 	world.add_child(Skyline.build(layout))
+	if not layout.outlines.is_empty():
+		world.add_child(OutlineBuilder.far(layout))
 	for b: Dictionary in layout.buildings:
 		# Built now, while the city loads, so streaming them in later never stalls a frame.
 		if b.kind == &"town_row":
@@ -83,6 +87,8 @@ static func build_cell(layout: EstateLayout, cell: Vector2i, index: Dictionary) 
 		node.add_child(building_node(layout, i))
 	for i: int in index[cell].props:
 		node.add_child(prop_node(layout, i))
+	if not index[cell].outlines.is_empty():
+		node.add_child(OutlineBuilder.build_cell(layout, index[cell].outlines))
 	for chunk: Vector2i in index[cell].detail:
 		node.add_child(detail_node(layout, chunk))
 	for chunk: Vector2i in index[cell].countryside:
@@ -134,7 +140,7 @@ static func _base(layout: EstateLayout) -> Node3D:
 		return null
 	var world := Node3D.new()
 	world.name = "World"
-	world.add_child(GroundBuilder.build(layout))
+	world.add_child(GroundCache.ground(layout, layout.ground_cache))
 	if layout.terrain != null and not layout.terrain.waters.is_empty():
 		world.add_child(WaterBuilder.build(layout))
 	return world

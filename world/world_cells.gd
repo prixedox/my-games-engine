@@ -48,10 +48,12 @@ static func index(layout: EstateLayout) -> Dictionary:
 		_entry(out, cell_of(layout.buildings[i].rect.get_center())).buildings.append(i)
 	for i in layout.props.size():
 		_entry(out, cell_of(layout.props[i].pos)).props.append(i)
+	for i in layout.outlines.size():
+		_entry(out, cell_of(layout.outlines[i].points[0])).outlines.append(i)
 	return out
 
 
 static func _entry(index: Dictionary, cell: Vector2i) -> Dictionary:
 	if not index.has(cell):
-		index[cell] = {blocks = [] as Array[int], buildings = [] as Array[int], props = [] as Array[int], detail = [] as Array[Vector2i], countryside = [] as Array[Vector2i]}
+		index[cell] = {blocks = [] as Array[int], buildings = [] as Array[int], props = [] as Array[int], outlines = [] as Array[int], detail = [] as Array[Vector2i], countryside = [] as Array[Vector2i]}
 	return index[cell]

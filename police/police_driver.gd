@@ -22,6 +22,13 @@ const VIEW_POINT_REACHED := 6.0
 const STUCK_AFTER := 1.5
 const BACK_UP_S := 1.0
 const SWING_S := 4.0
+## Backed off this many times in a row without getting going (tangled with a car at a junction):
+## within GIVE_UP_WITHIN of the player the officers get out and run.
+const GIVE_UP_TRIES := 3
+const GIVE_UP_WITHIN := 150.0
+## Getting this far from where the backing off began counts as got going again (a burst of
+## speed back and forth at the same junction does not).
+const GOT_AWAY := 25.0
 ## A car in this box at the front bumper is being pushed, not followed: the police car backs off.
 const BUMPER_BOX := Vector3(2.0, 1.0, 1.2)
 
@@ -42,6 +49,11 @@ var _last_steer := 0.0
 ## The lane point the player can be seen from, refreshed with each reroute; `_no_view` when none can.
 var _seen_from := Vector2.INF
 var _no_view := false
+## With no view of the player, the lane point nearest them: as near as the car can get (a player in
+## a park far from any road). Refreshed with each reroute.
+var _road_end := Vector2.INF
+var _tries := 0
+var _tries_from := Vector2.INF
 
 
 static func attach(police_car: Car, graph: LaneGraph, lane: int, player: Player) -> PoliceDriver:
@@ -104,16 +116,24 @@ func _physics_process(delta: float) -> void:
 				_reroute_s = REROUTE_S
 				_seen_from = _approach(goal)
 				_no_view = _seen_from == goal
+				_road_end = _nearest_lane_point(goal) if _no_view else Vector2.INF
 				brain.set_route(LaneRoute.find(brain.graph, brain.lane, _seen_from))
 			# Close but out of sight (behind a shop): drive on to the lane point that sees them, or with
 			# none, pull up here; the officers walk.
 			if dist <= GOOD_ENOUGH and not target.is_driving() and (_no_view or pos.distance_to(_seen_from) < VIEW_POINT_REACHED):
 				want = 0.0
+			# Out of sight and far from every road: pull up where the road comes nearest; the officers walk.
+			elif _no_view and not target.is_driving() and pos.distance_to(_road_end) < VIEW_POINT_REACHED:
+				want = 0.0
+				held_by_car = true
 		var speed := absf(car.forward_speed())
 		# A car pulled over for the siren can stand in the way for good: then run too.
 		_stalled_s = _stalled_s + delta if speed < 0.5 and (dist <= GOOD_ENOUGH or held_by_car) else 0.0
 		var close_and_still := dist <= ARRIVED_WITHIN and speed < 0.5
-		if not arrived and not target.is_driving() and (close_and_still or _stalled_s >= STALLED_S):
+		if _tries > 0 and pos.distance_to(_tries_from) > GOT_AWAY:
+			_tries = 0
+		var given_up := _tries >= GIVE_UP_TRIES and dist <= GIVE_UP_WITHIN
+		if not arrived and not target.is_driving() and (close_and_still or _stalled_s >= STALLED_S or given_up):
 			arrived = true
 			arrived_at_target.emit()
 	_unstick(delta, want)
@@ -153,6 +173,16 @@ func _approach(goal: Vector2) -> Vector2:
 	return goal
 
 
+func _nearest_lane_point(goal: Vector2) -> Vector2:
+	var pts: PackedVector2Array = brain.graph.lanes[brain.graph.nearest_lane(goal)].points
+	var best := pts[0]
+	for k in range(pts.size() - 1):
+		var q := Geometry2D.get_closest_point_to_segment(goal, pts[k], pts[k + 1])
+		if q.distance_to(goal) < best.distance_to(goal):
+			best = q
+	return best
+
+
 func _car_ahead() -> bool:
 	var local := Vector3(0, 0.9, -car.spec.body.z / 2.0 - 4.0)
 	_probe.transform = car.global_transform * Transform3D(Basis.IDENTITY, local)
@@ -174,6 +204,9 @@ func _unstick(delta: float, want: float) -> void:
 	# at once rather than push it down the road.
 	if _stuck_s >= STUCK_AFTER or (trying and _car_at_bumper()):
 		_stuck_s = 0.0
+		if _tries == 0:
+			_tries_from = Vector2(car.global_position.x, car.global_position.z)
+		_tries += 1
 		_back_up_s = BACK_UP_S
 		_swing_s = BACK_UP_S + SWING_S
 

@@ -45,8 +45,13 @@ func target_speed(pos: Vector2) -> float:
 	var pts: PackedVector2Array = graph.lanes[lane].points
 	if pos.distance_to(pts[pts.size() - 1]) >= SLOW_WITHIN:
 		return cruise
-	var straight: bool = (graph.lanes[lane].dir as Vector2).dot(graph.lanes[_upcoming()].dir) > 0.99
-	return cruise if straight else junction_speed
+	var turn: float = (graph.lanes[lane].dir as Vector2).dot(graph.lanes[_upcoming()].dir)
+	if turn > 0.99:
+		return cruise
+	if graph.ends_in_bend(lane):
+		# Round a bend no slower than at a junction, slower the sharper it is.
+		return lerpf(junction_speed, cruise, clampf((turn - 0.6) / 0.39, 0.0, 1.0))
+	return junction_speed
 
 
 ## The lane after this one: the route's next lane, else a random pick made once.

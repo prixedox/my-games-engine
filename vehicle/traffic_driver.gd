@@ -517,6 +517,9 @@ func _right_of_way(pos: Vector2) -> bool:
 	if pos.distance_to(pts[pts.size() - 1]) > STOP_LINE + speed * speed / (2.0 * BRAKING):
 		return true
 	var ahead := graph.junction_of(brain.lane)
+	if ahead < 0:
+		# A bend, no junction: nothing to claim.
+		return true
 	if holding >= 0 and holding != ahead:
 		# Still clearing the last junction; take the next one when free of it.
 		return locks.claim(ahead, self) and _swap_hold(ahead)

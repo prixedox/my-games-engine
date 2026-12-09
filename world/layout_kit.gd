@@ -8,11 +8,12 @@ extends RefCounted
 static func free_for_prop(l: EstateLayout, pos: Vector2, clearance: float) -> bool:
 	if not l.is_point_free(pos, clearance):
 		return false
-	for path: Dictionary in l.paths:
-		if EstateLayout.segment_rect(path, clearance).has_point(pos):
+	for p in l.near(&"paths", pos, clearance):
+		if EstateLayout.on_segment(l.paths[p], pos, clearance):
 			return false
-	for rail: Dictionary in l.rails:
-		if EstateLayout.segment_rect({from = rail.from, to = rail.to, width = GroundBuilder.RAIL_BED.x}, clearance).has_point(pos):
+	for r in l.near(&"rails", pos, clearance):
+		var rail: Dictionary = l.rails[r]
+		if EstateLayout.on_segment({from = rail.from, to = rail.to, width = GroundBuilder.RAIL_BED.x}, pos, clearance):
 			return false
 	for p: Dictionary in l.props:
 		if p.pos.distance_to(pos) < clearance + 1.5:

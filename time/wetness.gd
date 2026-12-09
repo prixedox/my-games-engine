@@ -16,6 +16,8 @@ static func register(mat: StandardMaterial3D) -> void:
 	for e in _entries:
 		if e.mat == mat:
 			return
+	# Kept with the material, so a saved copy (GroundCache) registers again when loaded.
+	mat.set_meta(&"wetness", true)
 	_entries.append({mat = mat, roughness = mat.roughness, color = mat.albedo_color})
 	_wet_look(_entries[-1], _wet)
 

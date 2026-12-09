@@ -9,7 +9,7 @@ const KINDS: Array[StringName] = [
 	&"number_plate",
 	&"grass_tuft", &"ground_decals", &"litter", &"worn_path", &"light_pool", &"posters", &"graffiti",
 	&"cobbles", &"gravel", &"rail_bed",
-	&"town_facade", &"town_facade_lit", &"town_plinth", &"roof_tiles", &"town_signs",
+	&"town_facade", &"town_facade_lit", &"town_plinth", &"roof_tiles", &"roof_tiles_pale", &"town_signs",
 	&"corrugated", &"chain_link",
 	&"modern_facade", &"modern_signs", &"door_numbers",
 	&"corrugated_wall", &"render_grime", &"block_wall", &"road_paint",
@@ -116,6 +116,7 @@ static func make(kind: StringName, seed: int) -> Image:
 		&"town_facade_lit": img = _town_facade_lit(rng)
 		&"town_plinth": img = _town_plinth(rng)
 		&"roof_tiles": img = _roof_tiles(rng)
+		&"roof_tiles_pale": img = _pale(_roof_tiles(rng))
 		&"town_signs": img = _town_signs()
 		&"corrugated": img = _corrugated(rng, 128)
 		&"corrugated_wall": img = _corrugated(rng, WALL_TEX_HEIGHT)
@@ -784,6 +785,20 @@ static func _roof_tiles(rng: RandomNumberGenerator) -> Image:
 						continue
 					var px := posmod(col * 16 + shift + x + 1, 128)
 					img.set_pixel(px, row * 16 + y, tone.darkened(y * 0.025))
+	return img
+
+
+## `img` in greys around white, keeping its light and shade, so a vertex colour paints it.
+static func _pale(img: Image) -> Image:
+	var total := 0.0
+	for y in img.get_height():
+		for x in img.get_width():
+			total += img.get_pixel(x, y).get_luminance()
+	var mean := total / (img.get_width() * img.get_height())
+	for y in img.get_height():
+		for x in img.get_width():
+			var v := minf(img.get_pixel(x, y).get_luminance() / mean * 0.9, 1.0)
+			img.set_pixel(x, y, Color(v, v, v))
 	return img
 
 

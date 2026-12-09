@@ -80,14 +80,15 @@ static func _lane_lines(chunks: Dictionary, layout: EstateLayout, lanes: LaneGra
 	var to_junction := false
 	for n in lanes.next[i]:
 		to_junction = to_junction or lanes.lanes[n].piece != lane.piece
+	to_junction = to_junction and not lanes.ends_in_bend(i)
 	if to_junction:
 		var mid := b - dir * STOP_DEPTH / 2.0
 		_strip(chunks, layout, mid + centre, mid + edge, STOP_DEPTH)
 
 
 static func _first_of_pair(lanes: LaneGraph, i: int) -> bool:
-	for j in lanes.lanes.size():
-		if j != i and lanes.lanes[j].piece == lanes.lanes[i].piece:
+	for j in lanes.pieces[lanes.lanes[i].piece]:
+		if j != i:
 			return i < j
 	return true
 
@@ -97,9 +98,9 @@ static func _first_of_pair(lanes: LaneGraph, i: int) -> bool:
 static func _zebras(chunks: Dictionary, layout: EstateLayout, walk: WalkGraph) -> void:
 	var roads: Array[Dictionary] = []
 	for road: Dictionary in layout.roads:
-		if road.get("surface", &"asphalt") == &"asphalt":
-			roads.append({rect = EstateLayout.segment_rect(road), dir = (road.to - road.from).normalized()})
-	var done: Array[Vector2] = []
+		roads.append({road = road, dir = (road.to - road.from).normalized(), asphalt = road.get("surface", &"asphalt") == &"asphalt"})
+	# Striped middles by ZEBRA_MERGE cell, so each link checks only its neighbours.
+	var done := {}
 	for i in walk.points.size():
 		for j in walk.neighbours[i]:
 			if j < i:
@@ -108,19 +109,36 @@ static func _zebras(chunks: Dictionary, layout: EstateLayout, walk: WalkGraph) -
 			var q := walk.points[j]
 			var mid := (p + q) / 2.0
 			var dir := (q - p).normalized()
-			var on := roads.filter(func(r: Dictionary) -> bool: return (r.rect as Rect2).has_point(mid) and absf(dir.dot(r.dir)) < SQUARE_ENOUGH)
-			if on.is_empty() or done.any(func(m: Vector2) -> bool: return m.distance_to(mid) < ZEBRA_MERGE):
+			var on: Array[Dictionary] = []
+			for k in layout.near(&"roads", mid):
+				var r: Dictionary = roads[k]
+				if r.asphalt and EstateLayout.on_segment(r.road, mid) and absf(dir.dot(r.dir)) < SQUARE_ENOUGH:
+					on.append(r)
+			if on.is_empty() or _striped_near(done, mid):
 				continue
-			done.append(mid)
-			var road: Rect2 = on[0].rect
+			var cell := Vector2i((mid / ZEBRA_MERGE).floor())
+			if not done.has(cell):
+				done[cell] = PackedVector2Array()
+			(done[cell] as PackedVector2Array).append(mid)
+			var road: Dictionary = on[0].road
 			var across := LaneGraph.right_of(dir) * ZEBRA_LENGTH / 2.0
 			var length := p.distance_to(q)
 			var t := ZEBRA_PITCH / 2.0
 			while t < length:
 				var at := p + dir * t
-				if road.grow(-0.3).has_point(at):
+				if EstateLayout.on_segment(road, at, -0.3):
 					_strip(chunks, layout, at - across, at + across, ZEBRA_STRIPE)
 				t += ZEBRA_PITCH
+
+
+static func _striped_near(done: Dictionary, mid: Vector2) -> bool:
+	var cell := Vector2i((mid / ZEBRA_MERGE).floor())
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for m: Vector2 in done.get(cell + Vector2i(dx, dy), PackedVector2Array()):
+				if m.distance_to(mid) < ZEBRA_MERGE:
+					return true
+	return false
 
 
 ## A flat strip of paint `width` wide from `a` to `b` on the road; with terrain, in pieces that

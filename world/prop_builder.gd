@@ -18,7 +18,7 @@ const SMALL_PROP_RANGE := 120.0
 const LARGE_PROP_RANGE := 300.0
 const LARGE_PROPS: Array[StringName] = [
 	&"tree", &"kiosk", &"tram_stop", &"bus_stop", &"catenary_pole", &"column", &"stack", &"gantry_crane", &"wagon", &"market_stall",
-	&"shipping_container",
+	&"shipping_container", &"baroque_column", &"fountain",
 ]
 ## Length of one fence prop along its local X.
 const FENCE_PANEL := 4.0
@@ -31,6 +31,15 @@ const WAGON_LENGTH := 14.0
 const FLAG_COLOURS: Array[Color] = [Color("c8302a"), Color("e0b020"), Color("2f5fa8"), Color("3f8a4a"), Color("f0ece0")]
 const IRON := Color("2a302c")
 const STONE := Color("cfc8b8")
+## Weathered sandstone of a baroque column and its statue; a fountain's water.
+const SANDSTONE := Color("a39a88")
+const STATUE_STONE := Color("aea695")
+const WATER := Color("4f6f78")
+## The baroque column's pier, from the ground to where its statue stands; the fountain basin's radius
+## and rim height.
+const BAROQUE_PIER := 5.4
+const BASIN_RADIUS := 3.2
+const BASIN_HIGH := 0.75
 const RUST := Color("7a4a32")
 ## Tram overhead line: poles this far apart, each carrying the span to the next one
 ## along its local +X; the arm reaches CATENARY_REACH along -Z to over the track.
@@ -145,7 +154,11 @@ static func build(prop: Dictionary) -> StaticBody3D:
 		&"sign": _sign(body, SIGNS[_look(prop)])
 		&"catenary_pole": _catenary_pole(body, _look(prop) == 0)
 		&"lantern": _lantern(body)
+		&"candelabra": _candelabra(body)
+		&"park_bench": _park_bench(body)
 		&"column": _column(body)
+		&"baroque_column": _baroque_column(body)
+		&"fountain": _fountain(body)
 		&"stack": _stack(body)
 		&"gantry_crane": _gantry_crane(body)
 		&"wagon": _wagon(body, _look(prop))
@@ -678,6 +691,55 @@ static func _lantern(body: StaticBody3D) -> void:
 	MeshKit.add_mesh(body, "Cone", _light_cone_mesh(4.5), Vector3.ZERO)
 
 
+## An old square's cast-iron candelabra: a moulded foot, a fluted post, scrolled arms carrying a
+## lantern each side and one more on top, all lit at night.
+static func _candelabra(body: StaticBody3D) -> void:
+	var iron := MeshKit.flat(IRON)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_turn(st, [Vector2(0.26, 0.0), Vector2(0.26, 0.25), Vector2(0.2, 0.35), Vector2(0.15, 0.9), Vector2(0.11, 1.05), Vector2(0.075, 1.15),
+		Vector2(0.06, 4.0), Vector2(0.1, 4.1), Vector2(0.06, 4.2), Vector2(0.05, 4.75), Vector2(0.0, 4.75)], 8)
+	for side: float in [-1.0, 1.0]:
+		# Each arm curls out from the post and up under its lantern.
+		_limb_into(st, Vector3(0, 3.95, 0), Vector3(side * 0.45, 4.05, 0), 0.04, 0.035)
+		_limb_into(st, Vector3(side * 0.45, 4.05, 0), Vector3(side * 0.62, 4.25, 0), 0.035, 0.03)
+		_limb_into(st, Vector3(0, 3.7, 0), Vector3(side * 0.35, 3.85, 0), 0.025, 0.02)
+		_limb_into(st, Vector3(side * 0.35, 3.85, 0), Vector3(side * 0.45, 4.05, 0), 0.02, 0.02)
+	st.generate_normals()
+	MeshKit.add_mesh(body, "Post", st.commit(), Vector3.ZERO).material_override = iron
+	var shape := CollisionShape3D.new()
+	var c := CylinderShape3D.new()
+	c.height = 1.2
+	c.radius = 0.26
+	shape.shape = c
+	shape.position = Vector3(0, 0.6, 0)
+	body.add_child(shape)
+	for at: Vector3 in [Vector3(-0.62, 4.25, 0), Vector3(0.62, 4.25, 0), Vector3(0, 4.75, 0)]:
+		MeshKit.add_box(body, "Glass", Vector3(0.28, 0.42, 0.28), at + Vector3(0, 0.04, 0), lamp_glow())
+		MeshKit.add_box(body, "Cap", Vector3(0.38, 0.07, 0.38), at + Vector3(0, 0.46, 0), iron)
+		MeshKit.add_box(body, "Finial", Vector3(0.08, 0.16, 0.08), at + Vector3(0, 0.53, 0), iron)
+		MeshKit.add_box(body, "Floor", Vector3(0.22, 0.05, 0.22), at, iron)
+	MeshKit.add_mesh(body, "Pool", _light_pool_mesh(), Vector3(0, POOL_HEIGHT, 0))
+	MeshKit.add_mesh(body, "Cone", _light_cone_mesh(4.3), Vector3.ZERO)
+
+
+## A park bench: wooden slats on cast-iron ends with arm rests, its seat facing local +Z.
+static func _park_bench(body: StaticBody3D) -> void:
+	var wood := MeshKit.flat(Color("7a5434"))
+	var iron := MeshKit.flat(IRON)
+	for k in 3:
+		MeshKit.add_box(body, "Slat", Vector3(1.9, 0.04, 0.12), Vector3(0, 0.43, 0.15 - k * 0.15), wood)
+	for k in 3:
+		var back := MeshKit.add_box(body, "Back", Vector3(1.9, 0.11, 0.035), Vector3.ZERO, wood)
+		back.transform = Transform3D(Basis(Vector3.RIGHT, -0.22), Vector3(0, 0.55 + k * 0.15, -0.21 - k * 0.035))
+	for x: float in [-0.88, 0.88]:
+		MeshKit.add_box(body, "Leg", Vector3(0.06, 0.45, 0.06), Vector3(x, 0, 0.17), iron)
+		MeshKit.add_box(body, "Leg", Vector3(0.06, 0.9, 0.06), Vector3(x, 0, -0.2), iron)
+		MeshKit.add_box(body, "Arm", Vector3(0.06, 0.05, 0.48), Vector3(x, 0.66, -0.02), iron)
+		MeshKit.add_box(body, "Rail", Vector3(0.05, 0.05, 0.4), Vector3(x, 0.38, -0.01), iron)
+	MeshKit.add_box_shape(body, Vector3(1.9, 0.45, 0.5), Vector3(0, 0, -0.02))
+
+
 ## A baroque plague column: stepped plinth, balustrade, a tall shaft and a gilded
 ## figure on a cloud of stone.
 static func _column(body: StaticBody3D) -> void:
@@ -698,6 +760,201 @@ static func _column(body: StaticBody3D) -> void:
 	MeshKit.add_box(body, "Head", Vector3(0.36, 0.42, 0.36), Vector3(0, 15.1, 0), gold)
 	for k in 8:
 		MeshKit.add_box(body, "Halo", Vector3(0.08, 0.08, 0.08), Vector3(cos(TAU * k / 8.0) * 0.35, 15.75, sin(TAU * k / 8.0) * 0.35), gold)
+
+
+## A baroque plague column, the kind a town raised on its square after a plague: two octagonal steps,
+## a pier dressed with panels, pilasters and a cornice, and on top the Virgin standing on clouds, hands
+## joined, a ring of stars round her head. About 8.5 m tall; you climb its steps, not the pier.
+static func _baroque_column(body: StaticBody3D) -> void:
+	var stone := MeshKit.flat(SANDSTONE)
+	_octagon(body, "Step", 2.7, 0.28, 0.0, stone)
+	_octagon(body, "Step", 2.15, 0.28, 0.28, stone)
+	var y := 0.56
+	_solid(body, "Plinth", Vector3(2.0, 0.55, 2.0), Vector3(0, y, 0), stone)
+	_solid(body, "Die", Vector3(1.55, 2.3, 1.55), Vector3(0, y + 0.55, 0), stone)
+	var light := MeshKit.flat(SANDSTONE.lightened(0.12))
+	for k in 4:
+		var out := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 4.0)
+		var panel := Vector3(0.08, 1.3, 0.9) if absf(out.x) > 0.5 else Vector3(0.9, 1.3, 0.08)
+		MeshKit.add_box(body, "Panel", panel, Vector3(0, y + 1.05, 0) + out * 0.78, light)
+		var corner := (out + out.rotated(Vector3.UP, PI / 2.0)) * 0.72
+		MeshKit.add_box(body, "Pilaster", Vector3(0.24, 2.3, 0.24), Vector3(0, y + 0.55, 0) + corner, light)
+	_solid(body, "Cornice", Vector3(2.0, 0.32, 2.0), Vector3(0, y + 2.85, 0), stone)
+	_solid(body, "Upper", Vector3(1.15, 1.6, 1.15), Vector3(0, y + 3.17, 0), stone)
+	for k in 4:
+		var out := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 4.0)
+		# Scrolls leaning in on the upper pier's foot.
+		var scroll := limb_mesh(Vector3(0, y + 3.17, 0) + out * 0.75, Vector3(0, y + 3.75, 0) + out * 0.6, 0.15, 0.07)
+		MeshKit.add_mesh(body, "Scroll", scroll, Vector3.ZERO).material_override = light
+	MeshKit.add_box(body, "Capital", Vector3(1.5, 0.25, 1.5), Vector3(0, BAROQUE_PIER - 0.25, 0), stone)
+	MeshKit.add_mesh(body, "Statue", _immaculata(), Vector3(0, BAROQUE_PIER, 0)).material_override = MeshKit.flat(STATUE_STONE)
+
+
+## The Virgin on her clouds, about 2.9 m, turned from one surface: the clouds a heap of balls, the
+## figure a lathe of robe, waist, shoulders and head, the arms limbs to joined hands, the stars small
+## blocks round the head.
+static func _immaculata() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	# Billows heaped round the pier's top, smaller as they climb, a cherub's head or two among them.
+	for k in 11:
+		var a := TAU * k / 11.0 + rng.randf_range(-0.25, 0.25)
+		var reach := rng.randf_range(0.35, 0.6)
+		_ball(st, Vector3(cos(a) * reach, rng.randf_range(0.15, 0.45), sin(a) * reach), rng.randf_range(0.18, 0.3))
+	_ball(st, Vector3(0, 0.45, 0), 0.38)
+	for a: float in [0.6, 2.4]:
+		_ball(st, Vector3(cos(a) * 0.62, 0.5, sin(a) * 0.62), 0.12)
+	# Robe to the hem, the waist, the chest and shoulders, neck and veiled head.
+	# The robe falls in a wide hem over the clouds, its folds hanging from the waist.
+	var robe := [Vector2(0.55, 0.55), Vector2(0.52, 0.75), Vector2(0.42, 1.2), Vector2(0.33, 1.7), Vector2(0.24, 2.05), Vector2(0.29, 2.3),
+		Vector2(0.28, 2.45), Vector2(0.11, 2.52), Vector2(0.15, 2.6), Vector2(0.16, 2.72), Vector2(0.12, 2.83), Vector2(0.0, 2.87)]
+	_turn(st, robe, 12, Vector3(1.0, 1.0, 0.7))
+	for k in 7:
+		var a := TAU * k / 7.0 + 0.2
+		var waist := Vector3(sin(a) * 0.3, 1.85, cos(a) * 0.3 * 0.7)
+		var hem := Vector3(sin(a) * 0.55, 0.58, cos(a) * 0.55 * 0.7)
+		_limb_into(st, waist, hem, 0.04, 0.09)
+	for side: float in [-1.0, 1.0]:
+		var shoulder := Vector3(side * 0.25, 2.4, 0.0)
+		var elbow := Vector3(side * 0.3, 2.1, 0.16)
+		var hands := Vector3(side * 0.04, 2.28, 0.26)
+		_limb_into(st, shoulder, elbow, 0.08, 0.07)
+		_limb_into(st, elbow, hands, 0.07, 0.05)
+	for k in 12:
+		var a := TAU * k / 12.0
+		var star := Vector3(cos(a) * 0.28, 2.97 + sin(a) * 0.05, sin(a) * 0.28 - 0.05)
+		_ball(st, star, 0.045)
+	st.generate_normals()
+	return st.commit()
+
+
+## A stone fountain: an octagonal basin of water, a pedestal in its middle carrying an obelisk, and a
+## jet from each of the pedestal's faces falling back into the basin. You walk round it, not through.
+static func _fountain(body: StaticBody3D) -> void:
+	var stone := MeshKit.flat(SANDSTONE)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := BASIN_RADIUS
+	_turn(st, [Vector2(r, 0.0), Vector2(r, BASIN_HIGH - 0.12), Vector2(r + 0.12, BASIN_HIGH - 0.05), Vector2(r + 0.06, BASIN_HIGH),
+		Vector2(r - 0.4, BASIN_HIGH), Vector2(r - 0.4, 0.2), Vector2(0.0, 0.2)], 8, Vector3.ONE, PI / 8.0)
+	st.generate_normals()
+	MeshKit.add_mesh(body, "Basin", st.commit(), Vector3.ZERO).material_override = stone
+	var water := StandardMaterial3D.new()
+	water.albedo_color = WATER
+	water.roughness = 0.08
+	water.metallic_specular = 0.9
+	var pool := SurfaceTool.new()
+	pool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_turn(pool, [Vector2(r - 0.38, 0.0), Vector2(0.0, 0.0)], 8, Vector3.ONE, PI / 8.0)
+	pool.generate_normals()
+	MeshKit.add_mesh(body, "Water", pool.commit(), Vector3(0, BASIN_HIGH - 0.15, 0)).material_override = water
+	var shape := CollisionShape3D.new()
+	var c := CylinderShape3D.new()
+	c.height = BASIN_HIGH
+	c.radius = r
+	shape.shape = c
+	shape.position = Vector3(0, BASIN_HIGH / 2.0, 0)
+	body.add_child(shape)
+	_solid(body, "Pedestal", Vector3(1.0, 1.3, 1.0), Vector3(0, 0.2, 0), stone)
+	MeshKit.add_box(body, "Cap", Vector3(1.2, 0.2, 1.2), Vector3(0, 1.5, 0), stone)
+	var spire := SurfaceTool.new()
+	spire.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_turn(spire, [Vector2(0.42, 0.0), Vector2(0.42, 0.3), Vector2(0.32, 0.3), Vector2(0.22, 3.6), Vector2(0.0, 4.1)], 4, Vector3.ONE, PI / 4.0)
+	spire.generate_normals()
+	MeshKit.add_mesh(body, "Obelisk", spire.commit(), Vector3(0, 1.7, 0)).material_override = stone
+	var jet := StandardMaterial3D.new()
+	jet.albedo_color = Color(0.85, 0.92, 0.95, 0.55)
+	jet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	jet.roughness = 0.1
+	var jets := SurfaceTool.new()
+	jets.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 4:
+		var out := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 4.0)
+		var from := out * 0.5 + Vector3(0, 1.1, 0)
+		var top := out * 0.9 + Vector3(0, 1.2, 0)
+		_limb_into(jets, from, top, 0.04, 0.05)
+		_limb_into(jets, top, out * 1.4 + Vector3(0, BASIN_HIGH - 0.15, 0), 0.05, 0.08)
+	jets.generate_normals()
+	MeshKit.add_mesh(body, "Jets", jets.commit(), Vector3.ZERO).material_override = jet
+
+
+## An octagonal step, `radius` to its corners, `high` tall, its foot at `y`; a collider too.
+static func _octagon(body: StaticBody3D, name: String, radius: float, high: float, y: float, mat: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_turn(st, [Vector2(radius, 0.0), Vector2(radius, high), Vector2(0.0, high)], 8, Vector3.ONE, PI / 8.0)
+	st.generate_normals()
+	MeshKit.add_mesh(body, name, st.commit(), Vector3(0, y, 0)).material_override = mat
+	var shape := CollisionShape3D.new()
+	var c := CylinderShape3D.new()
+	c.height = high
+	c.radius = radius * cos(PI / 8.0)
+	shape.shape = c
+	shape.position = Vector3(0, y + high / 2.0, 0)
+	body.add_child(shape)
+
+
+## `profile` ([radius, height] pairs, top to bottom or bottom to top) turned round the y axis in
+## `sides` flat facets, scaled by `squash`, the first facet's corner `turn` round from +x.
+static func _turn(st: SurfaceTool, profile: Array, sides: int, squash := Vector3.ONE, turn := 0.0) -> void:
+	for i in profile.size() - 1:
+		var p: Vector2 = profile[i]
+		var q: Vector2 = profile[i + 1]
+		for k in sides:
+			var a0 := turn + TAU * k / sides
+			var a1 := turn + TAU * (k + 1) / sides
+			var c := [Vector3(cos(a0) * p.x, p.y, sin(a0) * p.x), Vector3(cos(a1) * p.x, p.y, sin(a1) * p.x),
+				Vector3(cos(a1) * q.x, q.y, sin(a1) * q.x), Vector3(cos(a0) * q.x, q.y, sin(a0) * q.x)]
+			# The profile runs up the outside and in over the top, so its outward side is to its right;
+			# front faces wind clockwise seen from there, against what the cross product calls out.
+			var mid := (a0 + a1) / 2.0
+			var out := Vector3(cos(mid) * (q.y - p.y), p.x - q.x, sin(mid) * (q.y - p.y))
+			for tri: Array in [[c[0], c[1], c[2]], [c[0], c[2], c[3]]]:
+				var t: Array = tri.map(func(v: Vector3) -> Vector3: return v * squash)
+				var n: Vector3 = (t[1] - t[0]).cross(t[2] - t[0])
+				if n.length_squared() < 1e-10:
+					continue
+				if n.dot(out) < 0.0:
+					t = [t[0], t[2], t[1]]
+				for v: Vector3 in [t[0], t[2], t[1]]:
+					st.add_vertex(v)
+
+
+## A low-poly ball of `radius` round `at`.
+static func _ball(st: SurfaceTool, at: Vector3, radius: float) -> void:
+	var profile := []
+	for k in 5:
+		var a := -PI / 2.0 + PI * k / 4.0
+		profile.append(Vector2(cos(a) * radius, sin(a) * radius))
+	var ball := SurfaceTool.new()
+	ball.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_turn(ball, profile, 7)
+	st.append_from(ball.commit(), 0, Transform3D(Basis(), at))
+
+
+## `limb` into `st` with no UVs to match the other parts of a one-surface mesh.
+static func _limb_into(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float) -> void:
+	var part := SurfaceTool.new()
+	part.begin(Mesh.PRIMITIVE_TRIANGLES)
+	limb(part, a, b, ra, rb)
+	var arrays := part.commit_to_arrays()
+	var plain := ArrayMesh.new()
+	var only := []
+	only.resize(Mesh.ARRAY_MAX)
+	only[Mesh.ARRAY_VERTEX] = arrays[Mesh.ARRAY_VERTEX]
+	plain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, only)
+	st.append_from(plain, 0, Transform3D())
+
+
+## A tapered limb from `a` to `b` as a mesh of its own.
+static func limb_mesh(a: Vector3, b: Vector3, ra: float, rb: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	limb(st, a, b, ra, rb)
+	st.generate_normals()
+	return st.commit()
 
 
 ## A steelworks chimney: a tapering concrete shell with soot at the top and the red

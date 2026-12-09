@@ -8,7 +8,9 @@ extends RefCounted
 const WALL_PIECE := 4.0
 const WALL_THICKNESS := 0.8
 const PARAPET := 0.7
-## A paved quay along the top of a wall, over the dip the terrain grid makes at the wall.
+## A paved quay along the top of a wall, over the dip the terrain grid makes at the wall. A
+## slanted run crosses the grid's squares corner to corner, so its quay widens to match (see
+## quay_width).
 const QUAY_WIDTH := TerrainShape.GRID
 const QUAY_DEPTH := 0.3
 ## A bridge deck's concrete under the road, and its railings along the outer edges.
@@ -97,6 +99,12 @@ static func _area_box(area: Area3D, a: Vector2, b: Vector2, half: float, level: 
 
 ## Stone walls with a quay along both sides of every stretch that runs through a pad, broken where
 ## a road crosses on a bridge.
+## The quay's width beside a wall running along `along` (unit): QUAY_WIDTH on a run along the
+## grid, up to QUAY_WIDTH * sqrt(2) on a diagonal, as far as the grid's jagged edge reaches out.
+static func quay_width(along: Vector2) -> float:
+	return QUAY_WIDTH * (absf(along.x) + absf(along.y))
+
+
 static func _walls(layout: EstateLayout, node: Node3D, water: Dictionary) -> void:
 	var pts: PackedVector2Array = water.points
 	var half: float = water.width / 2.0
@@ -117,6 +125,7 @@ static func _walls(layout: EstateLayout, node: Node3D, water: Dictionary) -> voi
 		var length := a.distance_to(b)
 		var count := maxi(ceili(length / WALL_PIECE), 1)
 		var piece := length / count
+		var quay_w := quay_width(along)
 		for i in count:
 			var mid := a + along * piece * (i + 0.5)
 			for side: float in [-1.0, 1.0]:
@@ -132,8 +141,8 @@ static func _walls(layout: EstateLayout, node: Node3D, water: Dictionary) -> voi
 				var centre := Vector3(wall_at.x, (top + bed) / 2.0, wall_at.y)
 				_box_into(stone, centre, along, size)
 				_box_shape(body, centre, along, size)
-				var quay_at := mid + out * (half + WALL_THICKNESS + QUAY_WIDTH / 2.0)
-				var quay_size := Vector3(QUAY_WIDTH, QUAY_DEPTH, piece + 0.02)
+				var quay_at := mid + out * (half + WALL_THICKNESS + quay_w / 2.0)
+				var quay_size := Vector3(quay_w, QUAY_DEPTH, piece + 0.02)
 				var quay_centre := Vector3(quay_at.x, pad.height + 0.05 - QUAY_DEPTH / 2.0, quay_at.y)
 				_box_into(quay, quay_centre, along, quay_size)
 				_box_shape(body, quay_centre, along, quay_size)
@@ -215,8 +224,9 @@ static func _span_over(water: Dictionary, road: Dictionary) -> Vector2:
 
 ## Whether a road (with its verge) covers `xz`, where a wall gives way to a bridge.
 static func _crossed(layout: EstateLayout, xz: Vector2) -> bool:
-	for road: Dictionary in layout.roads:
-		if EstateLayout.segment_rect(road, GroundBuilder.verge_width(road) + 1.0).has_point(xz):
+	for r in layout.near(&"roads", xz, GroundBuilder.PAVEMENT_WIDTH + 1.0):
+		var road: Dictionary = layout.roads[r]
+		if EstateLayout.on_segment(road, xz, GroundBuilder.verge_width(road) + 1.0):
 			return true
 	return false
 

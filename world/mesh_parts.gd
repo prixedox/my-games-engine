@@ -20,7 +20,10 @@ func add(vertex: Vector3, normal: Vector3, uv: Vector2, colour: Color, uv2 := Ve
 
 
 ## Appends these triangles to `mesh` as a new surface drawn with `mat`.
+## Nothing, when no triangle was added.
 func commit_to(mesh: ArrayMesh, mat: Material) -> void:
+	if vertices.is_empty():
+		return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices

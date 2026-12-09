@@ -1,6 +1,6 @@
 class_name TerrainShape
 extends RefCounted
-## The height of the ground, xz -> y, as plain data: rolling noise, ridges, flat pads (towns stay
+## The height of the ground, xz -> y, as plain data: rolling noise (or a measured elevation grid), ridges, flat pads (towns stay
 ## at their pad's height exactly), cuts (a river bed) and the layout's roads graded on top.
 ## Heights are baked lazily per WorldCells cell into a GRID-metre grid and read back bilinearly,
 ## so height_at costs a few µs.
@@ -47,6 +47,15 @@ var cuts: Array[Dictionary] = []
 ## surface lies at `level`, `width` wide; `box` bounds it and its banks.
 var waters: Array[Dictionary] = []
 
+## The steepest a graded road climbs (rise over run). A map of a real hilly town raises it so its
+## steep streets follow the ground instead of cutting deep through it.
+var road_grade := ROAD_GRADE
+## Measured ground heights in place of the noise (set_elevation), row by row from z = 0; empty
+## for the noise. Ridges, pads, cuts and waters still shape it.
+var elevation := PackedFloat32Array()
+var _elevation_cols := 0
+var _elevation_step := 0.0
+
 var _noise := FastNoiseLite.new()
 var _cells_per_tile := int(WorldCells.SIZE / GRID)
 ## Vector2i cell -> PackedFloat32Array of (n+1)^2 heights.
@@ -65,6 +74,17 @@ func _init(seed: int) -> void:
 	_noise.frequency = 1.0 / NOISE_SCALE
 	_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	_noise.fractal_octaves = 3
+
+
+## Reads the ground from `heights` instead of the noise: a grid `cols` wide, posts `step` m apart
+## from (0, 0) along +X then +Z (a real place's elevation model). Read bilinearly, held at its edge.
+## Set it before grade().
+func set_elevation(heights: PackedFloat32Array, cols: int, step: float) -> void:
+	assert(not _graded, "TerrainShape.set_elevation: set it before grade()")
+	assert(cols > 1 and heights.size() % cols == 0 and heights.size() / cols > 1, "TerrainShape.set_elevation: heights must be a whole grid of at least 2 x 2")
+	elevation = heights
+	_elevation_cols = cols
+	_elevation_step = step
 
 
 func add_ridge(points: PackedVector2Array, height: float, width: float) -> void:
@@ -122,7 +142,7 @@ func road_level_at(xz: Vector2) -> float:
 
 
 ## Levels each road ({from, to, width}, as EstateLayout.roads) along its length so no stretch climbs
-## more than ROAD_GRADE: the levels hug the ground from below, cutting through humps and bridging
+## more than road_grade: the levels hug the ground from below, cutting through humps and bridging
 ## nothing (a cut under a road is not felt by it). Roads that meet share their level there.
 func grade(roads: Array[Dictionary]) -> void:
 	assert(not _graded, "TerrainShape.grade: called twice")
@@ -173,7 +193,7 @@ func grade(roads: Array[Dictionary]) -> void:
 				_road_cells.add(WorldCells.cell_rect(Vector2i(x, y)).get_center(), i)
 
 
-## On a pad a road keeps the pad's height exactly; off it, within ROAD_GRADE of every pad level it
+## On a pad a road keeps the pad's height exactly; off it, within road_grade of every pad level it
 ## passes (along the road, through joins), so the climb happens on the open ground between pads.
 ## Over a water it stays BRIDGE_CLEARANCE above the surface, ramping up to its bridge the same way.
 ## Pads too far apart in height for the grade get a push_error naming the road.
@@ -206,7 +226,7 @@ func _hold_to_pads(joins: Array) -> void:
 			var count: int = r.levels.size()
 			if count < 2:
 				continue
-			var step := ROAD_GRADE * (r.from as Vector2).distance_to(r.to) / (count - 1)
+			var step := road_grade * (r.from as Vector2).distance_to(r.to) / (count - 1)
 			var low := lows[i]
 			var high := highs[i]
 			for k in range(1, count):
@@ -240,7 +260,7 @@ func _hold_to_pads(joins: Array) -> void:
 		var levels: PackedFloat32Array = r.levels
 		for k in levels.size():
 			if lows[i][k] > highs[i][k] + 0.01:
-				push_error("TerrainShape.grade: road %d from %s to %s joins pads too far apart in height for a %d %% grade (it would need %.1f m at %s); move the pads or lengthen the road" % [i, r.from, r.to, roundi(ROAD_GRADE * 100.0), lows[i][k] - highs[i][k], (r.from as Vector2).lerp(r.to, float(k) / maxi(levels.size() - 1, 1))])
+				push_error("TerrainShape.grade: road %d from %s to %s joins pads too far apart in height for a %d %% grade (it would need %.1f m at %s); move the pads or lengthen the road" % [i, r.from, r.to, roundi(road_grade * 100.0), lows[i][k] - highs[i][k], (r.from as Vector2).lerp(r.to, float(k) / maxi(levels.size() - 1, 1))])
 				break
 		for k in levels.size():
 			levels[k] = clampf(levels[k], lows[i][k], maxf(highs[i][k], lows[i][k]))
@@ -276,6 +296,16 @@ func height_at(xz: Vector2) -> float:
 func tile(cell: Vector2i) -> PackedFloat32Array:
 	var t: PackedFloat32Array = _tiles.get(cell, PackedFloat32Array())
 	return t if not t.is_empty() else _bake(cell)
+
+
+## Every baked tile, cell -> heights: what restore_tiles takes back (GroundCache keeps it in a file).
+func baked_tiles() -> Dictionary:
+	return _tiles
+
+
+## Takes `tiles` as baked: baked_tiles() of a shape with the same seed, features and graded roads.
+func restore_tiles(tiles: Dictionary) -> void:
+	_tiles.merge(tiles, true)
 
 
 ## Whether `cell`'s heights are baked, so reading them costs nothing more.
@@ -323,7 +353,7 @@ func _bake(cell: Vector2i) -> PackedFloat32Array:
 
 ## Noise and ridges, then cuts (when `with_cuts`), then pads, which win.
 func _ground(p: Vector2, with_cuts: bool) -> float:
-	var h := _noise.get_noise_2dv(p) * NOISE_AMPLITUDE
+	var h := _measured(p) if not elevation.is_empty() else _noise.get_noise_2dv(p) * NOISE_AMPLITUDE
 	for r: Dictionary in ridges:
 		var d := _distance_to_line(p, r.points)
 		if d < r.width:
@@ -340,6 +370,18 @@ func _ground(p: Vector2, with_cuts: bool) -> float:
 		if d < pad.margin:
 			h = lerpf(pad.height, h, smoothstep(0.0, pad.margin, d))
 	return h
+
+
+func _measured(p: Vector2) -> float:
+	var rows := elevation.size() / _elevation_cols
+	var fx := clampf(p.x / _elevation_step, 0.0, _elevation_cols - 1.001)
+	var fz := clampf(p.y / _elevation_step, 0.0, rows - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var k := j * _elevation_cols + i
+	var top := lerpf(elevation[k], elevation[k + 1], fx - i)
+	var bottom := lerpf(elevation[k + _elevation_cols], elevation[k + _elevation_cols + 1], fx - i)
+	return lerpf(top, bottom, fz - j)
 
 
 ## `ground` eased down to a water's surface on its banks, out of town (on a pad the land keeps
@@ -402,13 +444,13 @@ func _level_along(r: Dictionary, q: Vector2) -> float:
 	return lerpf(levels[k], levels[k + 1], t - k)
 
 
-## Lowers road `r`'s levels so no step between neighbours climbs more than ROAD_GRADE; true when
+## Lowers road `r`'s levels so no step between neighbours climbs more than road_grade; true when
 ## any level changed.
 func _envelope(r: Dictionary) -> bool:
 	var levels: PackedFloat32Array = r.levels
 	if levels.size() < 2:
 		return false
-	var step := ROAD_GRADE * (r.from as Vector2).distance_to(r.to) / (levels.size() - 1)
+	var step := road_grade * (r.from as Vector2).distance_to(r.to) / (levels.size() - 1)
 	var changed := false
 	for k in range(1, levels.size()):
 		if levels[k] > levels[k - 1] + step + 0.0001:

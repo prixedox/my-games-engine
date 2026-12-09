@@ -21,6 +21,9 @@ const PAINTS: Array[Color] = [
 ]
 const GROUNDS: Array[StringName] = [&"shop", &"door", &"gate"]
 const GLASS := Color("1a2228")
+## A lit shop window's glow after dark (material `shop_glass`), and how bright at full night.
+const SHOP_GLOW := Color("ffcf8a")
+const SHOP_GLOW_ENERGY := 1.1
 const WOOD := Color("4a3424")
 const STONE := Color("d8d2c4")
 
@@ -331,6 +334,7 @@ static func material(kind: StringName) -> StandardMaterial3D:
 			&"plinth": mat = TexCache.material(&"town_plinth", 0)
 			&"plaster": mat = TexCache.material(&"concrete", 6)
 			&"roof": mat = TexCache.material(&"roof_tiles", 0)
+			&"roof_pale": mat = TexCache.material(&"roof_tiles_pale", 0)
 			&"brick": mat = TexCache.material(&"brick", 3)
 			&"signs":
 				mat = TexCache.material(&"town_signs", 0)
@@ -341,6 +345,12 @@ static func material(kind: StringName) -> StandardMaterial3D:
 				mat.emission_texture = mat.albedo_texture
 				mat.emission = Color.WHITE
 				mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			&"shop_glass":
+				# A shop window: glass by day, a warm glow after dark.
+				mat = StandardMaterial3D.new()
+				mat.vertex_color_use_as_albedo = true
+				mat.roughness = 0.15
+				mat.emission = SHOP_GLOW
 			_:
 				# Plain painted surfaces: trims, glass, wood. Colour rides on the vertices.
 				mat = StandardMaterial3D.new()
@@ -350,4 +360,6 @@ static func material(kind: StringName) -> StandardMaterial3D:
 		_materials[kind] = mat
 	if kind == &"neon":
 		NightLights.register(_materials[kind], 2.5)
+	if kind == &"shop_glass":
+		NightLights.register(_materials[kind], SHOP_GLOW_ENERGY)
 	return _materials[kind]

@@ -14,7 +14,17 @@ static func register(mat: StandardMaterial3D, energy: float) -> void:
 			return
 	mat.emission_enabled = true
 	mat.emission_energy_multiplier = 0.0
+	# Kept with the material, so a saved copy (GroundCache) registers again when loaded.
+	mat.set_meta(&"night_energy", energy)
 	_entries.append({mat = mat, energy = energy})
+
+
+## The energy `mat` was registered to glow at, or -1 when it is not registered.
+static func energy_of(mat: StandardMaterial3D) -> float:
+	for e in _entries:
+		if e.mat == mat:
+			return e.energy
+	return -1.0
 
 
 static func apply(night: float) -> void:

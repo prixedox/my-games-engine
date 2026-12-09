@@ -33,26 +33,31 @@ static func from_layout(layout: EstateLayout) -> WalkGraph:
 	var pavement_nodes := 0
 	for i in layout.roads.size():
 		var sides: Array[Array] = [[], []]
-		for r in GroundBuilder.pavement_rects(layout, i):
-			var line := _centre_line(r)
-			var chain := g._add_chain(line[0], line[1])
+		for strip: Dictionary in GroundBuilder.pavement_strips(layout, i):
+			var chain := g._add_chain(strip.from, strip.to)
 			strip_ends.append(chain[0])
 			strip_ends.append(chain[1])
-			sides[g._side_of(layout.roads[i], r.get_center())].append_array(range(chain[0], chain[1] + 1))
+			sides[g._side_of(layout.roads[i], (strip.from + strip.to) / 2.0)].append_array(range(chain[0], chain[1] + 1))
 		g._add_zebras(layout.roads[i], sides[0], sides[1])
 	pavement_nodes = g.points.size()
+	var ends := SegmentGrid.new()
 	for a in strip_ends.size():
-		for b in range(a + 1, strip_ends.size()):
+		ends.add_point(g.points[strip_ends[a]], a)
+	for a in strip_ends.size():
+		for b in ends.near(g.points[strip_ends[a]], CROSSING_REACH):
+			if b <= a:
+				continue
 			var i := strip_ends[a]
 			var j := strip_ends[b]
 			if i != j and g.points[i].distance_to(g.points[j]) <= CROSSING_REACH:
 				g._link(i, j)
+	var pavement := SegmentGrid.of_points(g.points)
 	for path: Dictionary in layout.paths:
 		var chain := g._add_chain(path.from, path.to)
 		for end in chain:
 			var best := -1
 			var best_d := PATH_LINK_REACH
-			for k in pavement_nodes:
+			for k in pavement.near(g.points[end], PATH_LINK_REACH):
 				var d := g.points[end].distance_to(g.points[k])
 				if d <= best_d:
 					best = k
@@ -60,14 +65,6 @@ static func from_layout(layout: EstateLayout) -> WalkGraph:
 			if best >= 0:
 				g._link(end, best)
 	return g
-
-
-## The long-axis centre line of a strip rect, as [from, to].
-static func _centre_line(r: Rect2) -> Array[Vector2]:
-	var c := r.get_center()
-	if r.size.x >= r.size.y:
-		return [Vector2(r.position.x, c.y), Vector2(r.end.x, c.y)]
-	return [Vector2(c.x, r.position.y), Vector2(c.x, r.end.y)]
 
 
 ## Adds evenly spaced nodes from `a` to `b`, linked in a chain; returns [first, last].

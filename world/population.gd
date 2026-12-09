@@ -464,6 +464,7 @@ func _add_pedestrian(node: int) -> Pedestrian:
 ## Someone behind the counter of market stall `prop`, facing the aisle.
 func _add_stallholder(prop: Dictionary) -> void:
 	var at := Vector3(prop.pos.x, 0, prop.pos.y) + STALLHOLDER_SPOT.rotated(Vector3.UP, prop.rot)
+	at.y = _walk.height_at(Vector2(at.x, at.z))
 	var p := Pedestrian.spawn(_walk, _walk.nearest(Vector2(at.x, at.z)), _rng.randi())
 	p.crime_log = _crime_log
 	p.onlooked = _player

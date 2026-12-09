@@ -56,13 +56,15 @@ static func _search(graph: LaneGraph, from_lane: int, is_goal: Callable) -> Pack
 	var goal := -1
 	var dist := {from_lane: 0.0}
 	var came_from := {from_lane: -1}
-	var open: Array[int] = [from_lane]
-	while not open.is_empty():
-		var best := 0
-		for k in open.size():
-			if dist[open[k]] < dist[open[best]]:
-				best = k
-		var lane: int = open.pop_at(best)
+	var done := {}
+	# A binary heap of [cost, lane]; a lane pushed again at a lower cost leaves a stale entry behind.
+	var heap: Array = [[0.0, from_lane]]
+	while not heap.is_empty():
+		var top: Array = _pop(heap)
+		var lane: int = top[1]
+		if done.has(lane):
+			continue
+		done[lane] = true
 		if is_goal.call(lane):
 			goal = lane
 			break
@@ -71,8 +73,7 @@ static func _search(graph: LaneGraph, from_lane: int, is_goal: Callable) -> Pack
 			if not dist.has(n) or cost < dist[n]:
 				dist[n] = cost
 				came_from[n] = lane
-				if not n in open:
-					open.append(n)
+				_push(heap, [cost, n])
 	var route := PackedInt32Array()
 	if goal < 0:
 		return route
@@ -83,11 +84,44 @@ static func _search(graph: LaneGraph, from_lane: int, is_goal: Callable) -> Pack
 	return route
 
 
+static func _push(heap: Array, item: Array) -> void:
+	heap.append(item)
+	var i := heap.size() - 1
+	while i > 0:
+		var parent := (i - 1) / 2
+		if heap[parent][0] <= item[0]:
+			break
+		heap[i] = heap[parent]
+		i = parent
+	heap[i] = item
+
+
+static func _pop(heap: Array) -> Array:
+	var top: Array = heap[0]
+	var last: Array = heap.pop_back()
+	if heap.is_empty():
+		return top
+	var i := 0
+	var n := heap.size()
+	while true:
+		var child := 2 * i + 1
+		if child >= n:
+			break
+		if child + 1 < n and heap[child + 1][0] < heap[child][0]:
+			child += 1
+		if heap[child][0] >= last[0]:
+			break
+		heap[i] = heap[child]
+		i = child
+	heap[i] = last
+	return top
+
+
 ## Of the lanes passing within `radius` of `near`, the one with the shortest route to `to`.
 static func best_start(graph: LaneGraph, near: Vector2, to: Vector2, radius := 8.0) -> int:
 	var best := graph.nearest_lane(near)
 	var best_len := INF
-	for i in graph.lanes.size():
+	for i in graph.lanes_near(near, radius):
 		var close := false
 		for q: Vector2 in graph.lanes[i].points:
 			if q.distance_to(near) <= radius:

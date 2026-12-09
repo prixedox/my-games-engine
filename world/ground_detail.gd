@@ -48,24 +48,44 @@ static func chunk_of(xz: Vector2) -> Vector2i:
 	return Vector2i((xz / CHUNK).floor())
 
 
-## Everything that is not lawn: roads with their pavements, paths, parking, paved
-## areas, the tram bed, railways and every building's footprint.
+## Everything that is not lawn and runs along X or Z or is a box: roads with their pavements,
+## paths, parking, rectangular paved areas (shaped ones are in the chunk entries' `polygons`), the tram bed, railways and every building's footprint.
+## Slanted roads, paths and rails are in hard_segments instead.
 static func hard_rects(layout: EstateLayout) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for road: Dictionary in layout.roads:
-		out.append(EstateLayout.segment_rect(road, GroundBuilder.verge_width(road)))
+		if EstateLayout.is_axis_aligned(road):
+			out.append(EstateLayout.segment_rect(road, GroundBuilder.verge_width(road)))
 	for path: Dictionary in layout.paths:
-		out.append(EstateLayout.segment_rect(path))
+		if EstateLayout.is_axis_aligned(path):
+			out.append(EstateLayout.segment_rect(path))
 	out.append_array(layout.parking)
 	for area: Dictionary in layout.areas:
-		out.append(area.rect)
+		if not area.has("points"):
+			out.append(area.rect)
 	for rail: Dictionary in layout.rails:
-		out.append(_rail_rect(rail))
+		if EstateLayout.is_axis_aligned(rail):
+			out.append(_rail_rect(rail))
 	for f: Dictionary in layout.footprints():
 		# Blocks' plinths stand a little proud of the footprint.
 		out.append((f.rect as Rect2).grow(0.1))
 	if not layout.tram_track.is_empty():
 		out.append(_tram_rect(layout))
+	return out
+
+
+## The slanted roads (with their pavements), paths and railways, as segments {from, to, width}.
+static func hard_segments(layout: EstateLayout) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for road: Dictionary in layout.roads:
+		if not EstateLayout.is_axis_aligned(road):
+			out.append({from = road.from, to = road.to, width = road.width + 2.0 * GroundBuilder.verge_width(road)})
+	for path: Dictionary in layout.paths:
+		if not EstateLayout.is_axis_aligned(path):
+			out.append({from = path.from, to = path.to, width = path.width})
+	for rail: Dictionary in layout.rails:
+		if not EstateLayout.is_axis_aligned(rail):
+			out.append({from = rail.from, to = rail.to, width = GroundBuilder.RAIL_BED.x})
 	return out
 
 
@@ -79,23 +99,27 @@ static func surface_height(layout: EstateLayout, pos: Vector2) -> float:
 static func _surface_top(layout: EstateLayout, pos: Vector2) -> float:
 	if not layout.tram_track.is_empty() and _tram_rect(layout).has_point(pos):
 		return GroundBuilder.TRAM_BED.y
-	for rail: Dictionary in layout.rails:
-		if _rail_rect(rail).has_point(pos):
+	for r in layout.near(&"rails", pos):
+		var rail: Dictionary = layout.rails[r]
+		if EstateLayout.on_segment({from = rail.from, to = rail.to, width = GroundBuilder.RAIL_BED.x}, pos):
 			return GroundBuilder.RAIL_BED.y
-	for road: Dictionary in layout.roads:
-		if EstateLayout.segment_rect(road).has_point(pos):
+	var near := layout.near(&"roads", pos, GroundBuilder.PAVEMENT_WIDTH)
+	for r in near:
+		var road: Dictionary = layout.roads[r]
+		if EstateLayout.on_segment(road, pos):
 			return GroundBuilder.ROAD_TOP
 	for lot: Rect2 in layout.parking:
 		if lot.has_point(pos):
 			return GroundBuilder.ROAD_TOP
-	for road: Dictionary in layout.roads:
-		if GroundBuilder.verge_width(road) > 0.0 and EstateLayout.segment_rect(road, GroundBuilder.verge_width(road)).has_point(pos):
+	for r in near:
+		var road: Dictionary = layout.roads[r]
+		if GroundBuilder.verge_width(road) > 0.0 and EstateLayout.on_segment(road, pos, GroundBuilder.verge_width(road)):
 			return GroundBuilder.KERB_HEIGHT
-	for path: Dictionary in layout.paths:
-		if EstateLayout.segment_rect(path).has_point(pos):
+	for p in layout.near(&"paths", pos):
+		if EstateLayout.on_segment(layout.paths[p], pos):
 			return GroundBuilder.PATH_TOP
 	for area: Dictionary in layout.areas:
-		if (area.rect as Rect2).has_point(pos):
+		if EstateLayout.in_area(area, pos):
 			return GroundBuilder.AREA_TOP
 	return 0.0
 
@@ -114,6 +138,7 @@ static func tuft_transforms(layout: EstateLayout, chunk: Vector2i) -> Array[Tran
 	var area := Rect2(Vector2(chunk) * CHUNK, Vector2(CHUNK, CHUNK))
 	var entry := _chunk_entry(layout, chunk)
 	var rects: Array = entry.rects
+	var segments: Array = entry.segments
 	var poles: Array[Vector2] = entry.poles
 	var lawn := Rect2(Vector2.ZERO, layout.size)
 	var rng := RandomNumberGenerator.new()
@@ -126,7 +151,7 @@ static func tuft_transforms(layout: EstateLayout, chunk: Vector2i) -> Array[Tran
 		var height := rng.randf_range(TUFT_HEIGHT.x, TUFT_HEIGHT.y)
 		if not lawn.has_point(at):
 			continue
-		var edge := _edge_distance(at, rects, poles)
+		var edge := _edge_distance(at, rects, poles, segments, entry.polygons)
 		if edge < 0.0 or (edge > EDGE_BAND and roll > OPEN_LAWN_SHARE):
 			continue
 		out.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * height), Vector3(at.x, layout.height_at(at), at.y)))
@@ -143,18 +168,26 @@ static func _chunk_entry(layout: EstateLayout, chunk: Vector2i) -> Dictionary:
 		for r in hard_rects(layout):
 			for c in _chunks_touching(r.grow(reach)):
 				_by_chunk_entry(c).rects.append(r)
+		for area: Dictionary in layout.areas:
+			if area.has("points"):
+				for c in _chunks_touching((area.rect as Rect2).grow(reach)):
+					_by_chunk_entry(c).polygons.append(area)
+		for s in hard_segments(layout):
+			for c in _chunks_touching(EstateLayout.segment_rect(s, reach)):
+				if EstateLayout.segment_hits_rect(s, Rect2(Vector2(c) * CHUNK, Vector2(CHUNK, CHUNK)), reach):
+					_by_chunk_entry(c).segments.append(s)
 		for p: Dictionary in layout.props:
 			if p.kind in RING_KINDS:
 				for c in _chunks_touching(Rect2(p.pos, Vector2.ZERO).grow(reach)):
 					_by_chunk_entry(c).poles.append(p.pos)
 		for i in layout.decals.size():
 			_by_chunk_entry(chunk_of(layout.decals[i].pos)).decals.append(i)
-	return _by_chunk.get(chunk, {rects = [], poles = [] as Array[Vector2], decals = []})
+	return _by_chunk.get(chunk, {rects = [], segments = [], polygons = [], poles = [] as Array[Vector2], decals = []})
 
 
 static func _by_chunk_entry(chunk: Vector2i) -> Dictionary:
 	if not _by_chunk.has(chunk):
-		_by_chunk[chunk] = {rects = [], poles = [] as Array[Vector2], decals = []}
+		_by_chunk[chunk] = {rects = [], segments = [], polygons = [], poles = [] as Array[Vector2], decals = []}
 	return _by_chunk[chunk]
 
 
@@ -173,16 +206,33 @@ static func _chunks_touching(r: Rect2) -> Array[Vector2i]:
 static func is_open(layout: EstateLayout, at: Vector2, clearance: float) -> bool:
 	assert(clearance <= EDGE_BAND + RING_RADIUS, "chunks only know the rects within EDGE_BAND + RING_RADIUS")
 	var entry := _chunk_entry(layout, chunk_of(at))
-	return _edge_distance(at, entry.rects, entry.poles) >= clearance
+	return _edge_distance(at, entry.rects, entry.poles, entry.segments, entry.polygons) >= clearance
 
 
-## Metres from `at` to the nearest rect or pole foot; negative inside one.
-static func _edge_distance(at: Vector2, rects: Array, poles: Array[Vector2]) -> float:
+## Metres from `at` to the nearest rect, slanted segment, shaped area ({points, rect}) or pole foot;
+## negative inside one.
+static func _edge_distance(at: Vector2, rects: Array, poles: Array[Vector2], segments: Array = [], polygons: Array = []) -> float:
 	var best := INF
 	for r: Rect2 in rects:
 		if r.has_point(at):
 			return -1.0
 		best = minf(best, at.distance_to(at.clamp(r.position, r.end)))
+	for s: Dictionary in segments:
+		var d := EstateLayout.segment_distance(s, at)
+		if d < 0.0:
+			return -1.0
+		best = minf(best, d)
+	for a: Dictionary in polygons:
+		var box: Rect2 = a.rect
+		var gap := at.distance_to(at.clamp(box.position, box.end))
+		# Nothing asks how far an edge is past the tufts' reach: walking a far outline is wasted.
+		if gap >= best or gap > EDGE_BAND + RING_RADIUS:
+			continue
+		var pts: PackedVector2Array = a.points
+		if gap == 0.0 and Geometry2D.is_point_in_polygon(at, pts):
+			return -1.0
+		for k in pts.size():
+			best = minf(best, at.distance_to(Geometry2D.get_closest_point_to_segment(at, pts[k], pts[(k + 1) % pts.size()])))
 	for p in poles:
 		best = minf(best, at.distance_to(p) - RING_RADIUS)
 	return best

@@ -10,6 +10,8 @@ const LOAD_RADIUS := 300.0
 ## Cells between the two radii keep their state, so a target on a border does not thrash.
 const UNLOAD_RADIUS := 360.0
 const BUILD_BUDGET_USEC := 3000
+## Outline buildings go in groups this big, so one item stays near the budget.
+const OUTLINES_PER_ITEM := 40
 
 var _layout: EstateLayout
 var _index: Dictionary
@@ -18,7 +20,7 @@ var _parent: Node3D
 var _targets: Array[Node3D] = []
 ## Cell -> its node under _parent, complete or still filling.
 var _cells: Dictionary = {}
-## Cell -> [kind: StringName, layout index: int, or chunk: Vector2i for detail and countryside, or a
+## Cell -> [kind: StringName, layout index: int, outline indices: Array[int], or chunk: Vector2i for detail and countryside, or a
 ## TerrainBuilder.Job for terrain] items still to build.
 var _pending: Dictionary = {}
 
@@ -62,13 +64,22 @@ func _physics_process(_delta: float) -> void:
 			break
 
 
-## Builds every cell wanted around `xz` (and round the other targets) now. For teleports and boot.
-func load_now(xz: Vector2) -> void:
+## Builds every cell wanted around `xz` (and round the other targets) now, for teleports and boot:
+## those within `radius` of a target at once, the rest over the next frames as usual.
+func load_now(xz: Vector2, radius := LOAD_RADIUS) -> void:
 	var spots := _spots()
 	spots.append(xz)
 	_plan(spots)
-	while not _pending.is_empty():
+	while not _pending.is_empty() and _nearest(spots, _nearest_pending(spots)) <= radius:
 		_build_one(spots)
+
+
+func _nearest_pending(spots: PackedVector2Array) -> Vector2i:
+	var cell: Vector2i = _pending.keys()[0]
+	for c: Vector2i in _pending:
+		if _nearest(spots, c) < _nearest(spots, cell):
+			cell = c
+	return cell
 
 
 ## Where the targets stand, freed ones left out.
@@ -131,6 +142,9 @@ func _plan(spots: PackedVector2Array) -> void:
 				items.append([&"building", i])
 			for i: int in _index[cell].props:
 				items.append([&"prop", i])
+			var outlines: Array[int] = _index[cell].outlines
+			for at in range(0, outlines.size(), OUTLINES_PER_ITEM):
+				items.append([&"outlines", outlines.slice(at, at + OUTLINES_PER_ITEM)])
 			for chunk: Vector2i in _index[cell].detail:
 				items.append([&"detail", chunk])
 			for chunk: Vector2i in _index[cell].countryside:
@@ -143,10 +157,7 @@ func _plan(spots: PackedVector2Array) -> void:
 
 ## Builds the next item of the pending cell nearest to any of `spots`.
 func _build_one(spots: PackedVector2Array) -> void:
-	var cell: Vector2i = _pending.keys()[0]
-	for c: Vector2i in _pending:
-		if _nearest(spots, c) < _nearest(spots, cell):
-			cell = c
+	var cell := _nearest_pending(spots)
 	var item: Array = _pending[cell].pop_front()
 	var node: Node3D
 	if item[0] == &"terrain":
@@ -162,6 +173,7 @@ func _build_one(spots: PackedVector2Array) -> void:
 		&"prop": node = WorldBuilder.prop_node(_layout, item[1])
 		&"detail": node = WorldBuilder.detail_node(_layout, item[1])
 		&"countryside": node = Countryside.build(_layout, item[1])
+		&"outlines": node = OutlineBuilder.build_cell(_layout, item[1])
 	_cells[cell].add_child(node)
 	if _pending[cell].is_empty():
 		_pending.erase(cell)
