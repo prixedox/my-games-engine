@@ -37,14 +37,22 @@ static func build(layout: EstateLayout) -> Node3D:
 		var road: Dictionary = layout.roads[i]
 		var surface: StringName = road.get("surface", &"asphalt")
 		if EstateLayout.is_axis_aligned(road):
-			_slab_on(layout, ground, "Road%d" % i, EstateLayout.segment_rect(road), ROAD_TOP, SLAB_DEPTH, surface_material(surface), surface_uv(surface), false)
+			if layout.terrain == null:
+				_slab_on(layout, ground, "Road%d" % i, EstateLayout.segment_rect(road), ROAD_TOP, SLAB_DEPTH, surface_material(surface), surface_uv(surface), false)
+			else:
+				_on_mesh(layout, slanted, _rect_corners(EstateLayout.segment_rect(road)), ROAD_TOP, surface_material(surface), surface_uv(surface))
 			var pieces := pavement_rects(layout, i)
 			for j in pieces.size():
 				_slab_on(layout, ground, "Pavement%d_%d" % [i, j], pieces[j], KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
 			continue
 		var half: float = road.width / 2.0
 		var u: Vector2 = (road.to - road.from).normalized()
-		_strip_on(layout, slanted, {from = road.from - u * half, to = road.to + u * half, width = road.width}, ROAD_TOP, SLAB_DEPTH, surface_material(surface), surface_uv(surface), false)
+		var surface_strip := {from = road.from - u * half, to = road.to + u * half, width = road.width}
+		# On terrain the road lies on the mesh's own triangles, so a cross-slope never shows through it.
+		if layout.terrain == null:
+			_strip_on(layout, slanted, surface_strip, ROAD_TOP, SLAB_DEPTH, surface_material(surface), surface_uv(surface), false)
+		else:
+			_on_mesh(layout, slanted, _box_corners(surface_strip), ROAD_TOP, surface_material(surface), surface_uv(surface))
 		for strip in pavement_strips(layout, i):
 			_strip_on(layout, slanted, strip, KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
 	for i in layout.paths.size():
@@ -354,10 +362,14 @@ static func _strip_on(layout: EstateLayout, batch: SlabBatch, seg: Dictionary, t
 ## areas. On terrain it is cut along the near mesh's squares and their diagonals, each corner on the
 ## mesh (TerrainShape.mesh_height_at), so every piece lies flat on one of the mesh's triangles.
 static func _shaped_area(layout: EstateLayout, batch: SlabBatch, area: Dictionary) -> void:
-	var pts: PackedVector2Array = area.points
+	_on_mesh(layout, batch, area.points, AREA_TOP, surface_material(area.surface), surface_uv(area.surface))
+
+
+## The polygon `pts` as a flat surface `top` over the ground, no collision, its texture in world X and
+## Z. On terrain it is cut along the near mesh's squares and their diagonals, each corner on the mesh
+## (EstateLayout.drawn_height_at), so every piece lies flat on one of the mesh's triangles.
+static func _on_mesh(layout: EstateLayout, batch: SlabBatch, pts: PackedVector2Array, top: float, mat: Material, uvpm: Vector2) -> void:
 	var tris := Geometry2D.triangulate_polygon(pts)
-	var mat := surface_material(area.surface)
-	var uvpm := surface_uv(area.surface)
 	for t in range(0, tris.size(), 3):
 		var tri := PackedVector2Array([pts[tris[t]], pts[tris[t + 1]], pts[tris[t + 2]]])
 		# On terrain, cut along its grid, so a big square follows the slope instead of sinking under it.
@@ -367,8 +379,7 @@ static func _shaped_area(layout: EstateLayout, batch: SlabBatch, area: Dictionar
 				var c: Array[Vector3] = []
 				var uv: Array[Vector2] = []
 				for p: Vector2 in [piece[0], piece[k], piece[k + 1]]:
-					var y := layout.height_at(p) if layout.terrain == null else layout.terrain.mesh_height_at(p)
-					c.append(Vector3(p.x, y + AREA_TOP, p.y))
+					c.append(Vector3(p.x, layout.drawn_height_at(p) + top, p.y))
 					uv.append(p * uvpm)
 				var middle: Vector2 = (piece[0] + piece[k] + piece[k + 1]) / 3.0
 				batch.add_triangle(SlabBatch.chunk_of(middle), mat, c, uv, Vector3.UP, false)

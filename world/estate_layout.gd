@@ -159,6 +159,16 @@ func height_at(xz: Vector2) -> float:
 	return terrain.height_at(xz)
 
 
+## The ground as the near terrain mesh draws it (TerrainShape.mesh_height_at), or a bridge's deck:
+## height_at's twin for surfaces laid on the mesh, so the ground never shows through them.
+func drawn_height_at(xz: Vector2) -> float:
+	if terrain == null:
+		return 0.0
+	if not terrain.waters.is_empty() and _on_bridge(xz):
+		return terrain.road_level_at(xz)
+	return terrain.mesh_height_at(xz)
+
+
 ## Whether `xz` lies on a road, with its verge, over a water's channel (TerrainShape.GRID more,
 ## so the deck runs onto the bank).
 func _on_bridge(xz: Vector2) -> bool:

@@ -177,27 +177,29 @@ static func _striped_near(done: Dictionary, mid: Vector2) -> bool:
 	return false
 
 
-## A flat strip of paint `width` wide from `a` to `b` on the road; with terrain, in pieces that
-## follow its height.
+## A flat strip of paint `width` wide from `a` to `b` on the road; with terrain, in pieces on the
+## near mesh's triangles, each corner on the road as drawn (EstateLayout.drawn_height_at).
 static func _strip(chunks: Dictionary, layout: EstateLayout, a: Vector2, b: Vector2, width: float) -> void:
 	var along := b - a
 	if along.length() < 0.01:
 		return
-	if layout.terrain != null and along.length() > GroundBuilder.TERRAIN_PIECE:
-		var steps := ceili(along.length() / GroundBuilder.TERRAIN_PIECE)
-		for k in steps:
-			_strip(chunks, layout, a + along * k / steps, a + along * (k + 1) / steps, width)
-		return
-	var side := LaneGraph.right_of(along.normalized()) * width / 2.0
+	var dir := along.normalized()
+	var side := LaneGraph.right_of(dir) * width / 2.0
 	var key := Vector2i(floori((a.x + b.x) / 2.0 / CHUNK), floori((a.y + b.y) / 2.0 / CHUNK))
 	if not chunks.has(key):
 		chunks[key] = MeshParts.new()
 	var parts: MeshParts = chunks[key]
 	var top := GroundBuilder.ROAD_TOP + LIFT
-	var c: Array[Vector2] = [a - side, b - side, b + side, a + side]
-	var y: Array[float] = [layout.height_at(a) + top, layout.height_at(b) + top, layout.height_at(b) + top, layout.height_at(a) + top]
-	var u := along.length() / 2.0
-	var uv: Array[Vector2] = [Vector2(0, 0), Vector2(u, 0), Vector2(u, width), Vector2(0, width)]
-	# Clockwise seen from above: Godot's front face.
-	for k: int in [0, 1, 2, 0, 2, 3]:
-		parts.add(Vector3(c[k].x, y[k], c[k].y), Vector3.UP, uv[k], Color.WHITE)
+	var c := PackedVector2Array([a - side, b - side, b + side, a + side])
+	# Clockwise seen from above: Godot's front face. On terrain each half is cut along the near
+	# mesh's squares and diagonals, so every piece lies on one of its triangles, as the road does.
+	for tri: PackedVector2Array in [PackedVector2Array([c[0], c[1], c[2]]), PackedVector2Array([c[0], c[2], c[3]])]:
+		var pieces: Array[PackedVector2Array] = [tri]
+		if layout.terrain != null:
+			pieces = GroundBuilder._on_grid(tri, TerrainShape.GRID)
+		for piece in pieces:
+			for k in range(1, piece.size() - 1):
+				for p: Vector2 in [piece[0], piece[k], piece[k + 1]]:
+					# U along at half scale, V across, as one stripe's texture runs.
+					var uv := Vector2((p - c[0]).dot(dir) / 2.0, (p - c[0]).dot(side.normalized()))
+					parts.add(Vector3(p.x, layout.drawn_height_at(p) + top, p.y), Vector3.UP, uv, Color.WHITE)
