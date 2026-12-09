@@ -1,7 +1,8 @@
 class_name RoadMarkings
 extends RefCounted
 ## White paint on the asphalt roads: a dashed centre line and solid edge lines along every lane, a stop
-## line where a lane meets a junction, and zebra stripes wherever the walk graph crosses a road.
+## line where a lane meets a junction, and zebra stripes at the layout's `crossings`, or wherever the walk
+## graph crosses a road when it has none.
 
 const DASH := 3.0
 const GAP := 3.0
@@ -32,7 +33,10 @@ static func build(layout: EstateLayout) -> Node3D:
 		if layout.roads[lane.road].get("surface", &"asphalt") != &"asphalt":
 			continue
 		_lane_lines(chunks, layout, lanes, i)
-	_zebras(chunks, layout, WalkGraph.from_layout(layout))
+	if layout.crossings.is_empty():
+		_zebras(chunks, layout, WalkGraph.from_layout(layout))
+	else:
+		_mapped_zebras(chunks, layout)
 	var mat := material()
 	for key: Vector2i in chunks:
 		var mesh := ArrayMesh.new()
@@ -116,19 +120,51 @@ static func _zebras(chunks: Dictionary, layout: EstateLayout, walk: WalkGraph) -
 					on.append(r)
 			if on.is_empty() or _striped_near(done, mid):
 				continue
-			var cell := Vector2i((mid / ZEBRA_MERGE).floor())
-			if not done.has(cell):
-				done[cell] = PackedVector2Array()
-			(done[cell] as PackedVector2Array).append(mid)
-			var road: Dictionary = on[0].road
-			var across := LaneGraph.right_of(dir) * ZEBRA_LENGTH / 2.0
-			var length := p.distance_to(q)
-			var t := ZEBRA_PITCH / 2.0
-			while t < length:
-				var at := p + dir * t
-				if EstateLayout.on_segment(road, at, -0.3):
-					_strip(chunks, layout, at - across, at + across, ZEBRA_STRIPE)
-				t += ZEBRA_PITCH
+			_mark_striped(done, mid)
+			_zebra(chunks, layout, on[0].road, p, q)
+
+
+## A zebra straight across the asphalt road under each of the layout's crossings; one on no such road
+## is skipped. Crossings within ZEBRA_MERGE of one already painted share its stripes.
+static func _mapped_zebras(chunks: Dictionary, layout: EstateLayout) -> void:
+	var done := {}
+	for at in layout.crossings:
+		var road := {}
+		for k in layout.near(&"roads", at):
+			var r: Dictionary = layout.roads[k]
+			if r.get("surface", &"asphalt") == &"asphalt" and EstateLayout.on_segment(r, at):
+				road = r
+				break
+		if road.is_empty() or _striped_near(done, at):
+			continue
+		_mark_striped(done, at)
+		var dir: Vector2 = (road.to - road.from).normalized()
+		# Onto the road's middle line, so the stripes span it kerb to kerb.
+		var mid: Vector2 = road.from + dir * dir.dot(at - road.from)
+		var half := LaneGraph.right_of(dir) * (float(road.width) / 2.0 + 1.0)
+		_zebra(chunks, layout, road, mid - half, mid + half)
+
+
+## Stripes ZEBRA_PITCH apart along `p` to `q`, each ZEBRA_LENGTH long across it, where they are on `road`.
+static func _zebra(chunks: Dictionary, layout: EstateLayout, road: Dictionary, p: Vector2, q: Vector2) -> void:
+	var dir := (q - p).normalized()
+	var across := LaneGraph.right_of(dir) * ZEBRA_LENGTH / 2.0
+	var length := p.distance_to(q)
+	var t := ZEBRA_PITCH / 2.0
+	while t < length:
+		var at := p + dir * t
+		if EstateLayout.on_segment(road, at, -0.3):
+			_strip(chunks, layout, at - across, at + across, ZEBRA_STRIPE)
+		t += ZEBRA_PITCH
+
+
+## Notes a zebra's middle in `done`, by ZEBRA_MERGE cell. (A packed array in a Dictionary is a copy, so
+## it is stored back.)
+static func _mark_striped(done: Dictionary, mid: Vector2) -> void:
+	var cell := Vector2i((mid / ZEBRA_MERGE).floor())
+	var mids: PackedVector2Array = done.get(cell, PackedVector2Array())
+	mids.append(mid)
+	done[cell] = mids
 
 
 static func _striped_near(done: Dictionary, mid: Vector2) -> bool:

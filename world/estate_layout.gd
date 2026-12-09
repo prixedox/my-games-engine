@@ -76,6 +76,9 @@ var hedges: Array[Dictionary] = []
 ## shape (OutlineBuilder). Unlike blocks and buildings they are not checked against each other, as a
 ## town's houses share walls.
 var outlines: Array[Dictionary] = []
+## Where the zebra crossings are (a real map's marked crossings). Empty: RoadMarkings paints one
+## wherever the walk graph crosses a road.
+var crossings := PackedVector2Array()
 ## Named spots the story needs: StringName -> {pos: Vector3, facing: float}, `facing`
 ## being the yaw a person standing there looks along (0 looks towards -Z).
 var places: Dictionary = {}

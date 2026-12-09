@@ -36,7 +36,7 @@ static func ground(layout: EstateLayout, path: String) -> Node3D:
 static func key_of(layout: EstateLayout) -> String:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
-	ctx.update(var_to_bytes([VERSION, layout.size, layout.roads, layout.paths, layout.parking, layout.areas, layout.rails, layout.tram_track]))
+	ctx.update(var_to_bytes([VERSION, layout.size, layout.roads, layout.paths, layout.parking, layout.areas, layout.rails, layout.tram_track, layout.crossings]))
 	if layout.terrain != null:
 		var t := layout.terrain
 		ctx.update(var_to_bytes([t._noise.seed, t.road_grade, t.ridges, t.pads, t.cuts, t.waters, t._roads]))
