@@ -43,7 +43,10 @@ static func build(layout: EstateLayout) -> Node3D:
 				_on_mesh(layout, slanted, _rect_corners(EstateLayout.segment_rect(road)), ROAD_TOP, surface_material(surface), surface_uv(surface))
 			var pieces := pavement_rects(layout, i)
 			for j in pieces.size():
-				_slab_on(layout, ground, "Pavement%d_%d" % [i, j], pieces[j], KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
+				if layout.terrain == null:
+					_slab_on(layout, ground, "Pavement%d_%d" % [i, j], pieces[j], KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
+				else:
+					_slab_on_mesh(layout, slanted, _rect_corners(pieces[j]), KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5))
 			continue
 		var half: float = road.width / 2.0
 		var u: Vector2 = (road.to - road.from).normalized()
@@ -54,7 +57,10 @@ static func build(layout: EstateLayout) -> Node3D:
 		else:
 			_on_mesh(layout, slanted, _box_corners(surface_strip), ROAD_TOP, surface_material(surface), surface_uv(surface))
 		for strip in pavement_strips(layout, i):
-			_strip_on(layout, slanted, strip, KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
+			if layout.terrain == null:
+				_strip_on(layout, slanted, strip, KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5), true)
+			else:
+				_slab_on_mesh(layout, slanted, _box_corners(strip), KERB_HEIGHT, SLAB_DEPTH, pavement, Vector2(0.5, 0.5))
 	for i in layout.paths.size():
 		var path: Dictionary = layout.paths[i]
 		var pieces := off_road(layout, path)
@@ -368,7 +374,7 @@ static func _shaped_area(layout: EstateLayout, batch: SlabBatch, area: Dictionar
 ## The polygon `pts` as a flat surface `top` over the ground, no collision, its texture in world X and
 ## Z. On terrain it is cut along the near mesh's squares and their diagonals, each corner on the mesh
 ## (EstateLayout.drawn_height_at), so every piece lies flat on one of the mesh's triangles.
-static func _on_mesh(layout: EstateLayout, batch: SlabBatch, pts: PackedVector2Array, top: float, mat: Material, uvpm: Vector2) -> void:
+static func _on_mesh(layout: EstateLayout, batch: SlabBatch, pts: PackedVector2Array, top: float, mat: Material, uvpm: Vector2, collide := false) -> void:
 	var tris := Geometry2D.triangulate_polygon(pts)
 	for t in range(0, tris.size(), 3):
 		var tri := PackedVector2Array([pts[tris[t]], pts[tris[t + 1]], pts[tris[t + 2]]])
@@ -382,7 +388,51 @@ static func _on_mesh(layout: EstateLayout, batch: SlabBatch, pts: PackedVector2A
 					c.append(Vector3(p.x, layout.drawn_height_at(p) + top, p.y))
 					uv.append(p * uvpm)
 				var middle: Vector2 = (piece[0] + piece[k] + piece[k + 1]) / 3.0
-				batch.add_triangle(SlabBatch.chunk_of(middle), mat, c, uv, Vector3.UP, false)
+				batch.add_triangle(SlabBatch.chunk_of(middle), mat, c, uv, Vector3.UP, collide)
+
+
+## A raised slab on the mesh: the box `corners` (as _box_corners winds them) topped `top` over the
+## drawn ground (_on_mesh), with faces `depth` deep round its edges, split where an edge crosses the
+## mesh's edges so they meet the top without a slit. Top and faces collide.
+static func _slab_on_mesh(layout: EstateLayout, batch: SlabBatch, corners: PackedVector2Array, top: float, depth: float, mat: Material, uvpm: Vector2) -> void:
+	_on_mesh(layout, batch, corners, top, mat, uvpm, true)
+	var down := Vector3(0, depth, 0)
+	for i in corners.size():
+		var p := corners[i]
+		var q := corners[(i + 1) % corners.size()]
+		var along := q - p
+		var length := along.length()
+		if length < 0.01:
+			continue
+		var out := Vector2(along.y, -along.x) / length
+		var breaks := _mesh_breaks(p, q)
+		for k in breaks.size() - 1:
+			var a := p + along * breaks[k]
+			var b := p + along * breaks[k + 1]
+			if a.distance_to(b) < 0.001:
+				continue
+			var ta := Vector3(a.x, layout.drawn_height_at(a) + top, a.y)
+			var tb := Vector3(b.x, layout.drawn_height_at(b) + top, b.y)
+			batch.add_quad(SlabBatch.chunk_of((a + b) / 2.0), mat, [tb, ta, ta - down, tb - down], _side_uv(length * breaks[k], length * breaks[k + 1], depth, uvpm), Vector3(out.x, 0, out.y), true)
+
+
+## Where along `a` to `b` (0 to 1, both ends included, in order) it crosses an edge of the near
+## terrain mesh: a grid line or a square's diagonal from -X -Z to +X +Z.
+static func _mesh_breaks(a: Vector2, b: Vector2) -> PackedFloat32Array:
+	var ts := [0.0, 1.0]
+	var d := b - a
+	# Grid lines x = k GRID and z = k GRID, and diagonals x - z = k GRID.
+	for line: Vector2 in [Vector2(a.x, d.x), Vector2(a.y, d.y), Vector2(a.x - a.y, d.x - d.y)]:
+		if absf(line.y) < 0.000001:
+			continue
+		var lo := minf(line.x, line.x + line.y)
+		var hi := maxf(line.x, line.x + line.y)
+		for k in range(ceili(lo / TerrainShape.GRID), floori(hi / TerrainShape.GRID) + 1):
+			var t := (k * TerrainShape.GRID - line.x) / line.y
+			if t > 0.0 and t < 1.0:
+				ts.append(t)
+	ts.sort()
+	return PackedFloat32Array(ts)
 
 
 ## The convex `tri` cut into the pieces it covers of a grid `step` wide, each square split along its
