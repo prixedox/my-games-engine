@@ -218,43 +218,54 @@ func _hold_to_pads(joins: Array) -> void:
 		highs.append(high)
 	if not any_pad:
 		return
-	var changed := true
-	while changed:
-		changed = false
-		for i in _roads.size():
-			var r: Dictionary = _roads[i]
-			var count: int = r.levels.size()
-			if count < 2:
-				continue
+	# A worklist: only a road whose bounds moved is swept again, and only the roads joined to it.
+	var joins_of: Array[PackedInt32Array] = []
+	joins_of.resize(_roads.size())
+	for n in joins.size():
+		joins_of[joins[n][0]].append(n)
+		joins_of[joins[n][2]].append(n)
+	var queued := PackedByteArray()
+	queued.resize(_roads.size())
+	queued.fill(1)
+	var queue := PackedInt32Array(range(_roads.size()))
+	var head := 0
+	while head < queue.size():
+		var i := queue[head]
+		head += 1
+		queued[i] = 0
+		var r: Dictionary = _roads[i]
+		var count: int = r.levels.size()
+		if count >= 2:
 			var step := road_grade * (r.from as Vector2).distance_to(r.to) / (count - 1)
 			var low := lows[i]
 			var high := highs[i]
 			for k in range(1, count):
 				if low[k - 1] - step > low[k] + 0.0001:
 					low[k] = low[k - 1] - step
-					changed = true
 				if high[k - 1] + step < high[k] - 0.0001:
 					high[k] = high[k - 1] + step
-					changed = true
 			for k in range(count - 2, -1, -1):
 				if low[k + 1] - step > low[k] + 0.0001:
 					low[k] = low[k + 1] - step
-					changed = true
 				if high[k + 1] + step < high[k] - 0.0001:
 					high[k] = high[k + 1] + step
-					changed = true
 			lows[i] = low
 			highs[i] = high
-		for j: Array in joins:
+		for n in joins_of[i]:
+			var j: Array = joins[n]
 			var lo := maxf(lows[j[0]][j[1]], lows[j[2]][j[3]])
 			var hi := minf(highs[j[0]][j[1]], highs[j[2]][j[3]])
 			for side: Array in [[j[0], j[1]], [j[2], j[3]]]:
+				var moved := false
 				if lows[side[0]][side[1]] < lo - 0.0001:
 					lows[side[0]][side[1]] = lo
-					changed = true
+					moved = true
 				if highs[side[0]][side[1]] > hi + 0.0001:
 					highs[side[0]][side[1]] = hi
-					changed = true
+					moved = true
+				if moved and queued[side[0]] == 0:
+					queued[side[0]] = 1
+					queue.append(side[0])
 	for i in _roads.size():
 		var r: Dictionary = _roads[i]
 		var levels: PackedFloat32Array = r.levels
