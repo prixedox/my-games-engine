@@ -27,6 +27,8 @@ const BANK_RUN := 1.5
 const CUT_BANK := 10.0
 ## A road end this close to another road joins it, so the two share a level there.
 const ROAD_JOIN := 1.5
+## A tile's posts are baked in runs this long along X, each against only the roads that reach it.
+const BAKE_RUN := 8
 ## A water's bed lies this far below its surface, and shelves up to just under it at the edge.
 const WATER_DEPTH := 2.5
 const WATER_SHELF := 6.0
@@ -66,6 +68,8 @@ var _road_cells := CellIndex.new()
 ## Cell -> {heights, row, roads}: a tile being baked a few rows at a time.
 var _partial: Dictionary = {}
 var _graded := false
+## Each graded road's lowest and highest level, for _roads_reaching.
+var _level_range := PackedVector2Array()
 
 
 func _init(seed: int) -> void:
@@ -182,6 +186,12 @@ func grade(roads: Array[Dictionary]) -> void:
 	# Deep cuttings and high banks reach further out: file each road under the cells its banks touch.
 	for i in _roads.size():
 		var r: Dictionary = _roads[i]
+		var lowest := INF
+		var highest := -INF
+		for v: float in r.levels:
+			lowest = minf(lowest, v)
+			highest = maxf(highest, v)
+		_level_range.append(Vector2(lowest, highest))
 		var deepest := 0.0
 		for k in r.levels.size():
 			deepest = maxf(deepest, absf(r.ground[k] - r.levels[k]))
@@ -307,7 +317,7 @@ func height_at(xz: Vector2) -> float:
 ## needs no baked tile, for the distant ground. Off by a road's cutting or embankment.
 func rough_height_at(xz: Vector2) -> float:
 	var pad := _pad_at(xz)
-	return _channel(xz, pad.height if not pad.is_empty() else _banks(xz, _ground(xz, true)))
+	return _channel(xz, pad.height if not pad.is_empty() else _banks(xz, _ground(xz, true), waters), waters)
 
 
 ## The height of the ground as the near terrain mesh draws it: each GRID square is two flat triangles,
@@ -361,14 +371,30 @@ func bake_rows(cell: Vector2i, rows: int) -> bool:
 	var heights: PackedFloat32Array = part.heights
 	var origin := Vector2(cell) * WorldCells.SIZE
 	var end := mini(part.row + rows, n + 1)
+	var roads: PackedInt32Array = part.roads
 	for iz in range(part.row, end):
-		for ix in n + 1:
-			var p := origin + Vector2(ix, iz) * GRID
-			var pad := _pad_at(p)
-			# Inside a pad its height is exact, whatever road runs past; a water's channel is carved
-			# through both, so its bridges stand open over it.
-			var h: float = pad.height if not pad.is_empty() else _with_roads(p, _banks(p, _ground(p, true)), part.roads)
-			heights[iz * (n + 1) + ix] = _channel(p, h)
+		# Posts a run of BAKE_RUN at a time, each run blending only the roads that can reach it.
+		for x0 in range(0, n + 1, BAKE_RUN):
+			var x1 := mini(x0 + BAKE_RUN, n + 1)
+			var run := Rect2(origin + Vector2(x0, iz) * GRID, Vector2.ZERO).expand(origin + Vector2(x1 - 1, iz) * GRID)
+			var wet := waters.filter(func(w: Dictionary) -> bool: return (w.box as Rect2).intersects(run, true))
+			var grounds := PackedFloat64Array()
+			var low := INF
+			var high := -INF
+			for ix in range(x0, x1):
+				var p := origin + Vector2(ix, iz) * GRID
+				var g := _banks(p, _ground(p, true), wet)
+				grounds.append(g)
+				low = minf(low, g)
+				high = maxf(high, g)
+			var near := _roads_reaching(roads, origin + Vector2(x0, iz) * GRID, origin + Vector2(x1 - 1, iz) * GRID, low, high)
+			for ix in range(x0, x1):
+				var p := origin + Vector2(ix, iz) * GRID
+				var pad := _pad_at(p)
+				# Inside a pad its height is exact, whatever road runs past; a water's channel is carved
+				# through both, so its bridges stand open over it.
+				var h: float = pad.height if not pad.is_empty() else _with_roads(p, grounds[ix - x0], near)
+				heights[iz * (n + 1) + ix] = _channel(p, h, wet)
 	part.heights = heights
 	part.row = end
 	if end < n + 1:
@@ -418,9 +444,9 @@ func _measured(p: Vector2) -> float:
 
 
 ## `ground` eased down to a water's surface on its banks, out of town (on a pad the land keeps
-## the pad's height to the water's edge).
-func _banks(p: Vector2, ground: float) -> float:
-	for w: Dictionary in waters:
+## the pad's height to the water's edge). `near`: the waters that may reach `p`, in order.
+func _banks(p: Vector2, ground: float, near: Array) -> float:
+	for w: Dictionary in near:
 		if not (w.box as Rect2).has_point(p):
 			continue
 		var d: float = _distance_to_line(p, w.points) - w.width / 2.0
@@ -430,9 +456,9 @@ func _banks(p: Vector2, ground: float) -> float:
 
 
 ## Within a water's width the bed: WATER_DEPTH below its surface in the middle, shelving to just
-## under it at the edge; `h` elsewhere.
-func _channel(p: Vector2, h: float) -> float:
-	for w: Dictionary in waters:
+## under it at the edge; `h` elsewhere. `near`: the waters that may reach `p`.
+func _channel(p: Vector2, h: float, near: Array) -> float:
+	for w: Dictionary in near:
 		if not (w.box as Rect2).has_point(p):
 			continue
 		var d: float = w.width / 2.0 - _distance_to_line(p, w.points)
@@ -444,6 +470,22 @@ func _channel(p: Vector2, h: float) -> float:
 ## `ground` at `p` with the roads' levels laid over it under each road and its verge. Where several
 ## roads reach (a chain of short pieces, a hairpin, a junction) their levels blend, the nearer road
 ## counting for more, so the surface runs on smoothly instead of stepping where one takes over.
+## Of `roads`, those _with_roads could blend into a post on the run `a` to `b` whose ground lies
+## between `low` and `high`: within the road's verge and its widest possible bank (in order, so the
+## sums come out exactly as over all of them).
+func _roads_reaching(roads: PackedInt32Array, a: Vector2, b: Vector2, low: float, high: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in roads:
+		var r: Dictionary = _roads[i]
+		var range_of := _level_range[i]
+		var bank := maxf(ROAD_BLEND, maxf(high - range_of.x, range_of.y - low) * BANK_RUN)
+		var reach: float = r.width / 2.0 + ROAD_VERGE + GRID + bank + 0.01
+		var pts := Geometry2D.get_closest_points_between_segments(a, b, r.from, r.to)
+		if pts[0].distance_to(pts[1]) < reach:
+			out.append(i)
+	return out
+
+
 func _with_roads(p: Vector2, ground: float, roads: PackedInt32Array) -> float:
 	var reach := 0.0
 	var total := 0.0
