@@ -58,6 +58,27 @@ const BIN_GREEN := Color("3f5a3a")
 const GALVANISED := Color("9a9e9c")
 ## Awning stripes of the market stalls, one colour per look, alternating with white.
 const AWNINGS: Array[Color] = [Color("b8342a"), Color("2f6a9a"), Color("3f7a44")]
+## Lettered props carry `text` (a String). A street_plate is a name plate on a post, lettered on both
+## faces and running along the prop's X; a shop_board is a fascia board flat on a wall, its back at
+## the prop's position and its face to +Z, its bottom BOARD_FROM over the ground. Both are as wide as
+## their text needs, in steps of LETTER_STEP.
+const LETTERED: Array[StringName] = [&"street_plate", &"shop_board"]
+## Street plate looks by `seed % size()`, [face, rim, letters]: blue enamel, white with a red rim.
+const PLATE_LOOKS := [[Color("1f4f9a"), Color("eeeae0"), Color("eeeae0")], [Color("eeeae0"), Color("b02a24"), Color("1c1c1c")]]
+const PLATE_HIGH := 0.24
+const PLATE_AT := 2.3
+## Shop board looks by `seed % size()`, [board, letters].
+const BOARD_LOOKS := [
+	[Color("1f3a6b"), Color("f2ead8")], [Color("6b1f1f"), Color("f2ead8")], [Color("2a2a2a"), Color("e8c060")],
+	[Color("1f5a3a"), Color("f2ead8")], [Color("eeeae0"), Color("1c1c1c")], [Color("d8a72a"), Color("1c1c1c")],
+]
+const BOARD_HIGH := 0.5
+const BOARD_FROM := 2.65
+const BOARD_DEEP := 0.06
+## Letters are this share of a plate's or board's height (the font's full line, accents and all).
+const LETTER_FILL := 0.85
+const LETTER_STEP := 0.25
+const LETTER_FONT_SIZE := 64
 const AWNING_WHITE := Color("e8e2d2")
 const CRATE_WOOD := Color("9a7448")
 ## Fruit and vegetables heaped in the crates: oranges, apples, cabbages, lemons, plums.
@@ -171,14 +192,18 @@ static func build(prop: Dictionary) -> StaticBody3D:
 		&"washing_line": _washing_line(body, _look(prop))
 		&"ramp": _ramp(body)
 		&"shipping_container": _shipping_container(body, _look(prop))
+		&"street_plate": _street_plate(body, _look(prop), lettered_width(prop))
+		&"shop_board": _shop_board(body, _look(prop), lettered_width(prop))
 		_:
 			push_error("PropBuilder.build: unknown prop kind '%s' in %s" % [prop.kind, prop])
 	if prop.kind != &"tree":
-		var key := "%s:%d" % [prop.kind, _look(prop)]
+		var key := "%s:%d:%s" % [prop.kind, _look(prop), lettered_width(prop) if prop.kind in LETTERED else 0.0]
 		if _merged.has(key):
 			MeshKit.replace_children(body, _merged[key])
 		else:
 			_merged[key] = MeshKit.merge_children(body).mesh
+	if prop.kind in LETTERED:
+		_letter(body, prop)
 	MeshKit.show_within(body, LARGE_PROP_RANGE if prop.kind in LARGE_PROPS else SMALL_PROP_RANGE)
 	return body
 
@@ -197,6 +222,8 @@ static func _look(prop: Dictionary) -> int:
 		&"scrap": return posmod(prop.seed, 3)
 		&"market_stall": return posmod(prop.seed, AWNINGS.size())
 		&"washing_line": return posmod(prop.seed, WASHING_LOOKS)
+		&"street_plate": return posmod(prop.seed, PLATE_LOOKS.size())
+		&"shop_board": return posmod(prop.seed, BOARD_LOOKS.size())
 		&"shipping_container":
 			var tiers: int = prop.get("tiers", 1)
 			if tiers < 1 or tiers > CONTAINER_TIERS:
@@ -617,6 +644,59 @@ static func _sign(body: StaticBody3D, sign: StringName) -> void:
 	for p in outline:
 		inner.append(p * 0.72)
 	_plate(body, "Face", inner, centre, 0.005, MeshKit.flat(face), false)
+
+
+## How wide a lettered prop's plate or board is: its text, a margin each end, in LETTER_STEPs.
+static func lettered_width(prop: Dictionary) -> float:
+	var high := _letter_high(prop.kind)
+	var font := ThemeDB.fallback_font
+	var text_w := font.get_string_size(prop.get("text", ""), HORIZONTAL_ALIGNMENT_LEFT, -1, LETTER_FONT_SIZE).x
+	var metres := text_w * high * LETTER_FILL / font.get_height(LETTER_FONT_SIZE) + high * 0.8
+	return maxf(ceilf(metres / LETTER_STEP) * LETTER_STEP, LETTER_STEP * 2.0)
+
+
+static func _letter_high(kind: StringName) -> float:
+	return PLATE_HIGH if kind == &"street_plate" else BOARD_HIGH
+
+
+## The text of a lettered prop: both faces of a plate, the front of a board.
+static func _letter(body: StaticBody3D, prop: Dictionary) -> void:
+	var high := _letter_high(prop.kind)
+	var look := _look(prop)
+	var faces: Array = []
+	var ink: Color
+	if prop.kind == &"street_plate":
+		ink = PLATE_LOOKS[look][2]
+		faces = [[Vector3(0, PLATE_AT + high / 2.0, 0.0135), 0.0], [Vector3(0, PLATE_AT + high / 2.0, -0.0135), PI]]
+	else:
+		ink = BOARD_LOOKS[look][1]
+		faces = [[Vector3(0, BOARD_FROM + high / 2.0, BOARD_DEEP + 0.004), 0.0]]
+	for f: Array in faces:
+		var label := Label3D.new()
+		label.name = "Letters"
+		label.text = prop.get("text", "")
+		label.font_size = LETTER_FONT_SIZE
+		label.pixel_size = high * LETTER_FILL / ThemeDB.fallback_font.get_height(LETTER_FONT_SIZE)
+		label.modulate = ink
+		label.outline_size = 0
+		label.shaded = true
+		label.double_sided = false
+		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+		label.position = f[0]
+		label.rotation.y = f[1]
+		body.add_child(label)
+
+
+## A street name plate on top of a post, its face proud of its rim on both sides.
+static func _street_plate(body: StaticBody3D, look: int, width: float) -> void:
+	_cylinder(body, "Post", PLATE_AT - 0.02, 0.03, Vector3.ZERO, MeshKit.flat(SIGN_BACK), true)
+	MeshKit.add_box(body, "Rim", Vector3(width + 0.04, PLATE_HIGH + 0.04, 0.016), Vector3(0, PLATE_AT - 0.02, 0), MeshKit.flat(PLATE_LOOKS[look][1]))
+	MeshKit.add_box(body, "Face", Vector3(width, PLATE_HIGH, 0.024), Vector3(0, PLATE_AT, 0), MeshKit.flat(PLATE_LOOKS[look][0]))
+
+
+## A shop's fascia board, its back against the wall.
+static func _shop_board(body: StaticBody3D, look: int, width: float) -> void:
+	MeshKit.add_box(body, "Board", Vector3(width, BOARD_HIGH, BOARD_DEEP), Vector3(0, BOARD_FROM, BOARD_DEEP / 2.0), MeshKit.flat(BOARD_LOOKS[look][0]))
 
 
 ## A regular polygon of `sides` with corners `radius` from the centre, the first at `start` radians.

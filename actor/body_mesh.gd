@@ -6,7 +6,10 @@ extends Node3D
 ## a get-up) layer on top, and the pelvis drops so the lower sole touches the ground.
 
 ## What a person does with their hands while standing about.
-enum Idle { PLAIN, ARMS_CROSSED, POCKETS, SMOKING, WATCH }
+enum Idle { PLAIN, ARMS_CROSSED, POCKETS, SMOKING, WATCH, TEXTING, CALLING }
+## The habits idle_for hands out. A game of today adds Idle.TEXTING (thumbing a phone, head bowed over
+## it) and Idle.CALLING (a phone at the ear); by default nobody carries one.
+static var idles: Array[Idle] = [Idle.PLAIN, Idle.ARMS_CROSSED, Idle.POCKETS, Idle.SMOKING, Idle.WATCH]
 
 const OUTFITS: Array[StringName] = [&"tracksuit", &"coat", &"jacket_jeans", &"skirt"]
 const HAIRS: Array[StringName] = [&"mullet", &"short", &"bald", &"perm", &"bob", &"long"]
@@ -33,6 +36,9 @@ const LEATHER_SHOES := Color("2a2420")
 const PUMPS: Array[Color] = [Color("4a1a20"), Color("1e1a1a"), Color("5a4030")]
 const CAP := Color("3c4436")
 const CIGARETTE := Color("e8e4d8")
+## A phone: its case, and its screen, lit a little so it shows at night.
+const PHONE_CASE := Color("1c1d20")
+const PHONE_SCREEN := Color("6f8fb8")
 const EMBER := Color("ff6a1a")
 ## Speeds (m/s) where the gait is all walk, jog, run and sprint clip; between them the
 ## clips blend.
@@ -331,7 +337,7 @@ static func hair_for(seed: int) -> StringName:
 
 ## Hashed rather than cycled, so habits do not repeat with outfits.
 static func idle_for(seed: int) -> Idle:
-	return posmod(hash(["idle", seed]), Idle.size()) as Idle
+	return idles[posmod(hash(["idle", seed]), idles.size())]
 
 
 ## From now on build() picks one of `scenes` by seed instead of assembling a body. Each is a
@@ -580,12 +586,16 @@ func _place_head_shadow() -> void:
 	_head_shadow.transform = Transform3D(basis.scaled_local(HeadShape.RADII), centre)
 
 
-## The habit shown while standing; a smoker gets a lit cigarette in the right hand.
+## The habit shown while standing; a smoker gets a lit cigarette in the right hand, a texter or
+## caller a phone.
 func set_idle(style: Idle) -> void:
 	_idle = style
-	var old := _hand.get_node_or_null("Cigarette")
-	if old:
-		old.free()
+	for item: String in ["Cigarette", "Phone"]:
+		var old := _hand.get_node_or_null(item)
+		if old:
+			old.free()
+	if style == Idle.TEXTING or style == Idle.CALLING:
+		_hold_phone()
 	if style != Idle.SMOKING:
 		return
 	var cig := Node3D.new()
@@ -595,6 +605,29 @@ func set_idle(style: Idle) -> void:
 	cig.position = Vector3(0, -0.075, -0.035)
 	MeshKit.add_box(cig, "Paper", Vector3(0.009, 0.009, 0.07), Vector3(0, 0, -0.025), MeshKit.flat(CIGARETTE))
 	MeshKit.add_box(cig, "Ember", Vector3(0.01, 0.01, 0.008), Vector3(0, 0, -0.063), _ember_material())
+
+
+## A phone in the right palm, its screen to the face of the hand.
+func _hold_phone() -> void:
+	var phone := Node3D.new()
+	phone.name = "Phone"
+	_hand.add_child(phone)
+	phone.position = Vector3(0, -0.07, -0.02)
+	MeshKit.add_box(phone, "Case", Vector3(0.07, 0.145, 0.009), Vector3(0, -0.0725, 0), MeshKit.flat(PHONE_CASE))
+	MeshKit.add_box(phone, "Screen", Vector3(0.062, 0.13, 0.002), Vector3(0, -0.065, -0.0055), _screen_material())
+
+
+static var _screen: StandardMaterial3D
+
+
+static func _screen_material() -> StandardMaterial3D:
+	if _screen == null:
+		_screen = StandardMaterial3D.new()
+		_screen.albedo_color = PHONE_SCREEN
+		_screen.emission_enabled = true
+		_screen.emission = PHONE_SCREEN
+		_screen.emission_energy_multiplier = 0.6
+	return _screen
 
 
 func idle_style() -> Idle:
@@ -1036,6 +1069,16 @@ func _add_habit(w: float) -> void:
 			_blend_arms(BodyClips.HABIT_SMOKE, w)
 			_blend_arms(BodyClips.HABIT_PUFF, w * puff)
 			_rot[B.HEAD] += Vector3(-0.1, 0.1, 0) * w * puff
+		Idle.TEXTING:
+			# The thumb taps: the phone hand nods a little, and now and then the eyes come up.
+			var look_up := smoothstep(0.0, 0.5, fmod(_time, 11.0)) * (1.0 - smoothstep(1.5, 2.0, fmod(_time, 11.0)))
+			_blend_arms(BodyClips.HABIT_TEXT, w)
+			_rot[B.R_HAND] += Vector3(0.08 * sin(_time * 9.0), 0, 0) * w
+			_rot[B.NECK] = _rot[B.NECK].lerp(BodyClips.TEXT_NECK, w * (1.0 - look_up))
+			_rot[B.HEAD] = _rot[B.HEAD].lerp(BodyClips.TEXT_HEAD, w * (1.0 - look_up))
+		Idle.CALLING:
+			_blend_arms(BodyClips.HABIT_CALL, w)
+			_rot[B.HEAD] += Vector3(0, 0, 0.12) * w
 		Idle.WATCH:
 			var c := fmod(_time, 9.0)
 			var glance := smoothstep(0.0, 0.6, c) * (1.0 - smoothstep(2.4, 3.0, c))

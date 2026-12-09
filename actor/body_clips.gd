@@ -356,6 +356,18 @@ const HABIT_PUFF := {
 	B.L_UPPER_ARM: Vector3(0.15, -0.6, -0.1), B.L_FOREARM: Vector3(1.5, 0, 0),
 	B.R_UPPER_ARM: Vector3(0.6, 0.95, 0.2), B.R_FOREARM: Vector3(2.45, 0, 0), B.R_HAND: Vector3(0.2, 0, 0),
 }
+## Thumbing a phone held at the chest in the right hand, the head bowed over it; on the phone, its
+## hand at the right ear.
+const HABIT_TEXT := {
+	B.L_UPPER_ARM: Vector3(0.05, -0.15, -0.05), B.L_FOREARM: Vector3(0.25, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.2, 0.45, -0.1), B.R_FOREARM: Vector3(1.95, 0, 0), B.R_HAND: Vector3(-0.5, 0, 0),
+}
+const TEXT_NECK := Vector3(-0.55, 0, 0)
+const TEXT_HEAD := Vector3(-0.45, 0, 0)
+const HABIT_CALL := {
+	B.L_UPPER_ARM: Vector3(0.05, -0.15, -0.05), B.L_FOREARM: Vector3(0.25, 0, 0),
+	B.R_UPPER_ARM: Vector3(0.55, 1.15, 0.35), B.R_FOREARM: Vector3(2.65, 0, 0), B.R_HAND: Vector3(0.1, 0, 0),
+}
 const HABIT_WATCH := {
 	B.L_UPPER_ARM: Vector3(0.35, -0.5, -0.2), B.L_FOREARM: Vector3(1.85, 0, 0), B.L_HAND: Vector3(0, 0.9, 0),
 	B.R_UPPER_ARM: Vector3(0, 0, 0.09), B.R_FOREARM: Vector3(0.18, 0, 0),
