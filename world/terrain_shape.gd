@@ -292,6 +292,21 @@ func height_at(xz: Vector2) -> float:
 	return lerpf(a, b, fz)
 
 
+## The height of the ground as the near terrain mesh draws it: each GRID square is two flat triangles,
+## split from its -X -Z corner to its +X +Z corner (height_at blends the four corners instead). Paving
+## laid over the mesh takes its heights from here, so the ground never shows through it.
+func mesh_height_at(xz: Vector2) -> float:
+	var c := (xz / GRID).floor()
+	var f := xz / GRID - c
+	var h00 := height_at(c * GRID)
+	var h11 := height_at((c + Vector2.ONE) * GRID)
+	if f.x >= f.y:
+		var h10 := height_at((c + Vector2.RIGHT) * GRID)
+		return h00 + (h10 - h00) * f.x + (h11 - h10) * f.y
+	var h01 := height_at((c + Vector2.DOWN) * GRID)
+	return h00 + (h01 - h00) * f.y + (h11 - h01) * f.x
+
+
 ## The grid of heights over `cell`, (n+1) x (n+1) posts GRID apart, row by row from its -Z edge.
 func tile(cell: Vector2i) -> PackedFloat32Array:
 	var t: PackedFloat32Array = _tiles.get(cell, PackedFloat32Array())

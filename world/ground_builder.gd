@@ -304,8 +304,9 @@ static func _strip_on(layout: EstateLayout, batch: SlabBatch, seg: Dictionary, t
 				batch.add_quad(key, mat, [c[2], c[1], c[1] - down, c[2] - down], _side_uv(0.0, seg.width, depth, uvpm), Vector3(u.x, 0, u.y), collide)
 
 
-## A paved area shaped by its `points`: flat triangles AREA_TOP over the ground (on terrain, each
-## corner on the ground under it), no collision, as rect areas.
+## A paved area shaped by its `points`: flat triangles AREA_TOP over the ground, no collision, as rect
+## areas. On terrain it is cut along the near mesh's squares and their diagonals, each corner on the
+## mesh (TerrainShape.mesh_height_at), so every piece lies flat on one of the mesh's triangles.
 static func _shaped_area(layout: EstateLayout, batch: SlabBatch, area: Dictionary) -> void:
 	var pts: PackedVector2Array = area.points
 	var tris := Geometry2D.triangulate_polygon(pts)
@@ -320,23 +321,28 @@ static func _shaped_area(layout: EstateLayout, batch: SlabBatch, area: Dictionar
 				var c: Array[Vector3] = []
 				var uv: Array[Vector2] = []
 				for p: Vector2 in [piece[0], piece[k], piece[k + 1]]:
-					c.append(Vector3(p.x, layout.height_at(p) + AREA_TOP, p.y))
+					var y := layout.height_at(p) if layout.terrain == null else layout.terrain.mesh_height_at(p)
+					c.append(Vector3(p.x, y + AREA_TOP, p.y))
 					uv.append(p * uvpm)
 				var middle: Vector2 = (piece[0] + piece[k] + piece[k + 1]) / 3.0
 				batch.add_triangle(SlabBatch.chunk_of(middle), mat, c, uv, Vector3.UP, false)
 
 
-## The convex `tri` cut into the pieces it covers of a grid `step` wide (each piece convex, wound as
-## `tri`).
+## The convex `tri` cut into the pieces it covers of a grid `step` wide, each square split along its
+## diagonal from -X -Z to +X +Z as the terrain mesh is (each piece convex, wound as `tri`).
 static func _on_grid(tri: PackedVector2Array, step: float) -> Array[PackedVector2Array]:
 	var box := Rect2(tri[0], Vector2.ZERO).expand(tri[1]).expand(tri[2])
 	var out: Array[PackedVector2Array] = []
 	for y in range(floori(box.position.y / step), ceili(box.end.y / step)):
 		for x in range(floori(box.position.x / step), ceili(box.end.x / step)):
-			var cell := PackedVector2Array([Vector2(x, y) * step, Vector2(x + 1, y) * step, Vector2(x + 1, y + 1) * step, Vector2(x, y + 1) * step])
-			for piece in Geometry2D.intersect_polygons(tri, cell):
-				if piece.size() >= 3:
-					out.append(piece)
+			var lo := Vector2(x, y) * step
+			for half: PackedVector2Array in [
+				PackedVector2Array([lo, lo + Vector2(step, 0), lo + Vector2(step, step)]),
+				PackedVector2Array([lo, lo + Vector2(step, step), lo + Vector2(0, step)]),
+			]:
+				for piece in Geometry2D.intersect_polygons(tri, half):
+					if piece.size() >= 3:
+						out.append(piece)
 	return out
 
 
